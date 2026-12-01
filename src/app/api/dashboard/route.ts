@@ -1,23 +1,31 @@
-const callLiveRechargeApi = async (tpin: string) => {
-  const res = await fetch('/api/recharge', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      userId: dbUserId, // /api/dashboard se aaya user.id
-      operatorCode: selectedOp,
-      customerNumber: custNumber,
-      amount: parseFloat(amount),
-      tpin,
-    }),
-  });
+import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
 
-  const data = await res.json();
-  if (!res.ok) {
-    showToast(data.error || data.message || 'Recharge failed', 'error');
-    return;
+export async function GET() {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { userCode: 'ADM001' },
+      include: {
+        wallet: true,
+        transactions: {
+          take: 15,
+          orderBy: { createdAt: 'desc' },
+          include: { operator: true },
+        },
+        ledgers: {
+          take: 20,
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    const operators = await prisma.operator.findMany({
+      include: { slabRules: true },
+      orderBy: { name: 'asc' },
+    });
+
+    return NextResponse.json({ user, operators });
+  } catch (err) {
+    return NextResponse.json({ error: 'Failed to load dashboard data' }, { status: 500 });
   }
-
-  showToast(`Success! Order: ${data.orderId} | Ref: ${data.operatorRefId}`);
-  // Refresh balance & transactions from /api/dashboard
-  await loadDashboardData();
-};
+}
