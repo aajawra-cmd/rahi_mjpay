@@ -1,0 +1,2184 @@
+"use client";
+
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Home, Smartphone, Tv, Zap, Car, CreditCard, Fingerprint, Send, Plane,
+  Wallet, BookOpen, Users, HelpCircle, Sun, Moon, Clock, RefreshCw,
+  ShieldCheck, CheckCircle2, AlertTriangle, Printer, Plus, ArrowUpRight,
+  ArrowDownLeft, Sliders, PhoneCall, X, ChevronDown, ChevronLeft,
+  ChevronRight, User, Lock, LogOut, Mail, Bell, Headphones, BadgeCheck,
+  KeyRound, Wrench, UserPlus, ArrowLeft, BarChart3, Download, Search, TrendingUp, Calendar, Trophy, Eye, EyeOff, FileText, Award, MapPin, Edit3, Check, XCircle
+} from 'lucide-react';
+
+type RoleKey = 'RETAILER' | 'DISTRIBUTOR' | 'MASTER_DISTRIBUTOR' | 'SUPER_ADMIN';
+type NavKey =
+  | 'HOME'
+  | 'DASHBOARD'
+  | 'RECHARGE'
+  | 'AEPS'
+  | 'DMT'
+  | 'TRAVEL'
+  | 'WALLET'
+  | 'PASSBOOK'
+  | 'NETWORK'
+  | 'ADMIN'
+  | 'HELPDESK'
+  | 'PROFILE';
+
+interface OperatorRow {
+  code: string;
+  name: string;
+  category: string;
+  provider: 'PAYSPRINT' | 'CYRUS' | 'INSTANTPAY';
+  retComm: number;
+  distComm: number;
+  mdComm: number;
+  active: boolean;
+}
+
+interface TxnRow {
+  id: string;
+  date: string;
+  service: string;
+  operator: string;
+  number: string;
+  amount: number;
+  commission: number;
+  status: 'SUCCESS' | 'PENDING' | 'FAILED';
+  provider: string;
+}
+
+interface LedgerRow {
+  id: string;
+  time: string;
+  type: 'DEBIT' | 'CREDIT';
+  amount: number;
+  opening: number;
+  closing: number;
+  remark: string;
+}
+
+interface FundRequestRow {
+  id: string;
+  userCode: string;
+  userName: string;
+  role: string;
+  amount: number;
+  utrNumber: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: string;
+  remark?: string;
+}
+
+const ROLE_PROFILES: Record<
+  RoleKey,
+  { name: string; code: string; label: string; phone: string; email: string }
+> = {
+  RETAILER: {
+    name: 'Jawrawala Mohsin Yasinbhai',
+    code: 'POS01955',
+    label: 'Retailer / Agent',
+    phone: '9377772797',
+    email: 'mohsin2797@gmail.com',
+  },
+  DISTRIBUTOR: {
+    name: 'Raj Vinodbhai Alagiya',
+    code: 'DST00412',
+    label: 'Distributor',
+    phone: '8141381767',
+    email: 'distributor@mjpay.in',
+  },
+  MASTER_DISTRIBUTOR: {
+    name: 'Aishwarya Kumar',
+    code: 'MD00089',
+    label: 'Master Distributor',
+    phone: '9828077005',
+    email: 'md@mjpay.in',
+  },
+  SUPER_ADMIN: {
+    name: 'MJ Pay HQ Admin',
+    code: 'ADM001',
+    label: 'Super Admin',
+    phone: '8071511507',
+    email: 'admin@mjpay.in',
+  },
+};
+
+const INITIAL_OPERATORS: OperatorRow[] = [
+  { code: 'JIO_PRE', name: 'Jio Prepaid', category: 'MOBILE', provider: 'PAYSPRINT', retComm: 2.0, distComm: 0.4, mdComm: 0.2, active: true },
+  { code: 'AIRTEL_PRE', name: 'Airtel Prepaid', category: 'MOBILE', provider: 'PAYSPRINT', retComm: 1.8, distComm: 0.35, mdComm: 0.15, active: true },
+  { code: 'TATAPLAY_DTH', name: 'Tata Play DTH', category: 'DTH', provider: 'CYRUS', retComm: 2.5, distComm: 0.5, mdComm: 0.2, active: true },
+  { code: 'TORRENT_ELEC', name: 'Torrent Power', category: 'BBPS', provider: 'PAYSPRINT', retComm: 0.5, distComm: 0.15, mdComm: 0.1, active: true },
+  { code: 'NHAI_FASTAG', name: 'NHAI FASTag', category: 'FASTAG', provider: 'INSTANTPAY', retComm: 0.4, distComm: 0.1, mdComm: 0.05, active: true },
+  { code: 'HDFC_CC', name: 'HDFC Credit Card', category: 'CC', provider: 'PAYSPRINT', retComm: 0.3, distComm: 0.1, mdComm: 0.05, active: true },
+];
+
+const PROMO_SLIDES = [
+  {
+    badge: 'MEGA COMMISSION OFFER',
+    title: 'Earn up to 2.50% Instant Commission on Recharge & DTH',
+    subtitle: 'Automatic 3-tier payout across Retailer, Distributor & Master Distributor wallets with live TDS passbook.',
+    gradient: 'from-sky-600 via-indigo-600 to-violet-700',
+    cta: 'Start Recharge',
+    target: 'RECHARGE' as NavKey,
+  },
+  {
+    badge: 'ZERO DOWNTIME AEPS',
+    title: 'Mantra & Morpho Biometric AEPS — Instant Settlement',
+    subtitle: 'Withdraw cash via Aadhaar authentication and move AEPS balance to Main Wallet or Bank 24x7.',
+    gradient: 'from-emerald-600 via-teal-600 to-cyan-700',
+    cta: 'Open AEPS Desk',
+    target: 'AEPS' as NavKey,
+  },
+  {
+    badge: 'AUTHORIZED TRAVEL HUB',
+    title: 'IRCTC Rail, Flight & Bus Bookings in One Portal',
+    subtitle: 'Instant PNR generation, GST-ready customer receipts, and dedicated agent support.',
+    gradient: 'from-blue-600 via-indigo-700 to-slate-800',
+    cta: 'Explore Travel',
+    target: 'TRAVEL' as NavKey,
+  },
+];
+
+export default function MJPayPortal() {
+  const [dark, setDark] = useState(true);
+  const [brandName, setBrandName] = useState('MJ Pay');
+  const [tagline, setTagline] = useState('One Click for Every Pay');
+  const [role, setRole] = useState<RoleKey>('RETAILER');
+  const [nav, setNav] = useState<NavKey>('HOME');
+  const [serviceTab, setServiceTab] = useState<'MOBILE' | 'DTH' | 'BBPS' | 'FASTAG' | 'CC'>('MOBILE');
+
+  // Header dropdowns
+  const [walletDropdownOpen, setWalletDropdownOpen] = useState(false);
+  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [refreshingWallet, setRefreshingWallet] = useState(false);
+
+  // Promo carousel
+  const [slideIdx, setSlideIdx] = useState(0);
+
+  // Analytics Dashboard states
+  const [perfTab, setPerfTab] = useState<'TRANSACTIONS' | 'COMMISSIONS' | 'TOPUP'>('TRANSACTIONS');
+  const [pgSearch, setPgSearch] = useState('');
+
+  // Profile & Editable Shop Details
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [shopProfile, setShopProfile] = useState({
+    shopName: 'M J Digital / Universal Point',
+    contactPerson: 'Jawrawala Mohsin Yasinbhai',
+    dob: '1992-05-15',
+    address: 'Danilimda, Ahmedabad',
+    state: 'Gujarat',
+    city: 'Ahmedabad',
+    zipcode: '380028',
+    whatsapp: '9377772797',
+    aadhaarMasked: '8074-XXXX-9971',
+    panNumber: 'ANHPJ5462F',
+    gstNumber: '—',
+    parentUser: 'Raj Vinodbhai Alagiya (DST00412)',
+  });
+
+  // Change Password & T-PIN Modal states
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [pwdModalTab, setPwdModalTab] = useState<'PASSWORD' | 'TPIN'>('PASSWORD');
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [showPwdFields, setShowPwdFields] = useState(false);
+  const [oldTpin, setOldTpin] = useState('');
+  const [newTpin, setNewTpin] = useState('');
+  const [confirmNewTpin, setConfirmNewTpin] = useState('');
+
+  // Database + Wallet States
+  const [dbUserId, setDbUserId] = useState<string>('');
+  const [mainBalance, setMainBalance] = useState(24850.5);
+  const [settlementBalance, setSettlementBalance] = useState(6420.0);
+  const [sessionSecs, setSessionSecs] = useState(14 * 60 + 57);
+
+  // Recharge & Services
+  const [operators, setOperators] = useState<OperatorRow[]>(INITIAL_OPERATORS);
+  const [selectedOp, setSelectedOp] = useState('JIO_PRE');
+  const [custNumber, setCustNumber] = useState('');
+  const [amount, setAmount] = useState('');
+
+  // AEPS & DMT
+  const [aadhaar, setAadhaar] = useState('');
+  const [aepsBank, setAepsBank] = useState('State Bank of India');
+  const [aepsAmt, setAepsAmt] = useState('2000');
+  const [biometricScanning, setBiometricScanning] = useState(false);
+
+  const [dmtBeneficiary, setDmtBeneficiary] = useState('Sanofar Jawrawala • HDFC0001245');
+  const [dmtAmt, setDmtAmt] = useState('5000');
+
+  // Wallet Manual UTR
+  const [usedUtrs, setUsedUtrs] = useState<string[]>(['433519820112']);
+  const [utrInput, setUtrInput] = useState('');
+  const [utrAmt, setUtrAmt] = useState('');
+  const [fundRequests, setFundRequests] = useState<FundRequestRow[]>([
+    {
+      id: 'FR-DEMO-1',
+      userCode: 'POS01955',
+      userName: 'Jawrawala Mohsin Yasinbhai',
+      role: 'RETAILER',
+      amount: 15000,
+      utrNumber: '433598210445',
+      status: 'PENDING',
+      createdAt: '01 Dec, 08:20 PM',
+      remark: 'IMPS to MJ Pay HDFC Current A/C',
+    },
+    {
+      id: 'FR-DEMO-2',
+      userCode: 'DST00412',
+      userName: 'Raj Vinodbhai Alagiya',
+      role: 'DISTRIBUTOR',
+      amount: 50000,
+      utrNumber: '433519820112',
+      status: 'APPROVED',
+      createdAt: '01 Dec, 03:10 PM',
+      remark: 'Approved by ADM001',
+    },
+  ]);
+  const [processingReqId, setProcessingReqId] = useState<string | null>(null);
+
+  // Network Partners
+  const [partners, setPartners] = useState([
+    { code: 'RET5011', name: 'Universal Point', role: 'RETAILER', city: 'Ahmedabad', balance: 4120.0 },
+    { code: 'RET5012', name: 'Danilimda Digital Seva', role: 'RETAILER', city: 'Ahmedabad', balance: 8950.5 },
+    { code: 'DST00412', name: 'Raj Alagiya', role: 'DISTRIBUTOR', city: 'Surat', balance: 31400.0 },
+  ]);
+  const [newPartnerName, setNewPartnerName] = useState('');
+  const [newPartnerRole, setNewPartnerRole] = useState('RETAILER');
+
+  // Transactions & Passbook
+  const [txns, setTxns] = useState<TxnRow[]>([
+    { id: 'TXN982341', date: '01 Dec, 02:15 PM', service: 'MOBILE', operator: 'Jio Prepaid', number: '9825012345', amount: 299, commission: 5.68, status: 'SUCCESS', provider: 'PAYSPRINT' },
+    { id: 'TXN982310', date: '01 Dec, 11:40 AM', service: 'BBPS', operator: 'Torrent Power', number: '100458921', amount: 1840, commission: 8.74, status: 'SUCCESS', provider: 'PAYSPRINT' },
+  ]);
+  const [ledger, setLedger] = useState<LedgerRow[]>([
+    { id: 'LDG-102', time: '01 Dec, 02:15 PM', type: 'DEBIT', amount: 299, opening: 25149.5, closing: 24850.5, remark: 'Jio Prepaid - 9825012345' },
+  ]);
+
+  // Modals & Toast
+  const [tpinModal, setTpinModal] = useState<{ open: boolean; action: (tpin: string) => void; summary: string }>({
+    open: false,
+    action: () => {},
+    summary: '',
+  });
+  const [tpinInput, setTpinInput] = useState('');
+  const [receiptTxn, setReceiptTxn] = useState<TxnRow | null>(null);
+  const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Auto-logout countdown & carousel rotation
+  useEffect(() => {
+    const t = setInterval(() => setSessionSecs((s) => (s > 0 ? s - 1 : 900)), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    const c = setInterval(() => setSlideIdx((i) => (i + 1) % PROMO_SLIDES.length), 6000);
+    return () => clearInterval(c);
+  }, []);
+
+  // Close dropdowns on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setWalletDropdownOpen(false);
+        setProfileDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Load live data from /api/dashboard (falls back smoothly to demo state if DB not configured)
+  const loadDashboardData = async () => {
+    setRefreshingWallet(true);
+    try {
+      const res = await fetch('/api/dashboard');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.user) {
+          setDbUserId(data.user.id);
+          if (data.user.wallet) {
+            setMainBalance(Number(data.user.wallet.mainBalance));
+            setSettlementBalance(Number(data.user.wallet.settlementBalance));
+          }
+          if (Array.isArray(data.user.transactions) && data.user.transactions.length > 0) {
+            setTxns(
+              data.user.transactions.map((t: any) => ({
+                id: t.orderId,
+                date: new Date(t.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+                service: t.category,
+                operator: t.operator?.name || t.category,
+                number: t.customerNumber,
+                amount: Number(t.amount),
+                commission: Number(t.commission || 0),
+                status: t.status,
+                provider: t.providerName,
+              }))
+            );
+          }
+          if (Array.isArray(data.user.ledgers) && data.user.ledgers.length > 0) {
+            setLedger(
+              data.user.ledgers.map((l: any) => ({
+                id: l.id.slice(-6).toUpperCase(),
+                time: new Date(l.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+                type: l.type,
+                amount: Number(l.amount),
+                opening: Number(l.openingBalance),
+                closing: Number(l.closingBalance),
+                remark: l.remark,
+              }))
+            );
+          }
+        }
+      }
+    } catch {
+      // Demo fallback remains active
+    } finally {
+      setTimeout(() => setRefreshingWallet(false), 400);
+    }
+  };
+
+  const loadFundRequests = async () => {
+    try {
+      const res = await fetch('/api/admin/fund-requests');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.requests)) {
+          setFundRequests(
+            data.requests.map((r: any) => ({
+              id: r.id,
+              userCode: r.user?.userCode || 'USER',
+              userName: r.user?.fullName || 'Partner',
+              role: r.user?.role || 'RETAILER',
+              amount: Number(r.amount),
+              utrNumber: r.utrNumber || '—',
+              status: r.status,
+              createdAt: new Date(r.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+              remark: r.remark,
+            }))
+          );
+        }
+      }
+    } catch {
+      // Keep local demo requests if DB/session not active
+    }
+  };
+
+  useEffect(() => {
+    loadDashboardData();
+    loadFundRequests();
+  }, []);
+
+  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setToast({ text, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const formatTimer = (s: number) =>
+    `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+  const requestTpin = (summary: string, action: (tpin: string) => void) => {
+    setTpinInput('');
+    setTpinModal({ open: true, summary, action });
+  };
+
+  const confirmTpin = () => {
+    if (tpinInput.length < 4) {
+      showToast('Enter 4-digit T-PIN (Demo: 1234)', 'error');
+      return;
+    }
+    const enteredPin = tpinInput;
+    const fn = tpinModal.action;
+    setTpinModal({ open: false, action: () => {}, summary: '' });
+    fn(enteredPin);
+  };
+
+  // Recharge: calls live /api/recharge if DB connected, else runs atomic local simulation
+  const callLiveRechargeApi = async (tpin: string) => {
+    const amt = parseFloat(amount);
+    const op = operators.find((o) => o.code === selectedOp) || operators[0];
+
+    if (dbUserId) {
+      try {
+        const res = await fetch('/api/recharge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: dbUserId,
+            operatorCode: selectedOp,
+            customerNumber: custNumber,
+            amount: amt,
+            tpin,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || data.message || 'Recharge failed', 'error');
+          return;
+        }
+        showToast(`Success! Order: ${data.orderId} | Ref: ${data.operatorRefId}`);
+        setCustNumber('');
+        setAmount('');
+        await loadDashboardData();
+        return;
+      } catch {
+        showToast('Network error calling /api/recharge', 'error');
+        return;
+      }
+    }
+
+    // Local Demo Fallback (when PostgreSQL is not connected yet)
+    if (tpin !== '1234') {
+      showToast('Invalid T-PIN! Use demo T-PIN: 1234', 'error');
+      return;
+    }
+    if (amt > mainBalance) {
+      showToast('Insufficient Main Wallet balance', 'error');
+      return;
+    }
+
+    const retNet = +(amt * (op.retComm / 100) * 0.95).toFixed(2);
+    const distNet = +(amt * (op.distComm / 100) * 0.95).toFixed(2);
+    const mdNet = +(amt * (op.mdComm / 100) * 0.95).toFixed(2);
+
+    const opening = mainBalance;
+    const afterDebit = +(opening - amt).toFixed(2);
+    const afterComm = +(afterDebit + retNet).toFixed(2);
+    setMainBalance(afterComm);
+
+    const newTxn: TxnRow = {
+      id: `TXN${Math.floor(100000 + Math.random() * 900000)}`,
+      date: 'Just now',
+      service: op.category,
+      operator: op.name,
+      number: custNumber,
+      amount: amt,
+      commission: retNet,
+      status: 'SUCCESS',
+      provider: op.provider,
+    };
+    setTxns((prev) => [newTxn, ...prev]);
+    setLedger((prev) => [
+      { id: `LDG-${Date.now().toString().slice(-4)}`, time: 'Just now', type: 'CREDIT', amount: retNet, opening: afterDebit, closing: afterComm, remark: `Commission (${op.name}, 5% TDS)` },
+      { id: `LDG-${(Date.now() - 1).toString().slice(-4)}`, time: 'Just now', type: 'DEBIT', amount: amt, opening, closing: afterDebit, remark: `${op.name} - ${custNumber}` },
+      ...prev,
+    ]);
+    setCustNumber('');
+    setAmount('');
+    showToast(`Success! Split: Retailer +₹${retNet} | Dist +₹${distNet} | MD +₹${mdNet}`);
+  };
+
+  const executeRecharge = () => {
+    const amt = parseFloat(amount);
+    if (!custNumber || isNaN(amt) || amt <= 0) {
+      showToast('Enter valid customer number and amount', 'error');
+      return;
+    }
+    const op = operators.find((o) => o.code === selectedOp) || operators[0];
+    requestTpin(`${op.name} • ${custNumber} • ₹${amt.toFixed(2)}`, (pin) => {
+      callLiveRechargeApi(pin);
+    });
+  };
+
+  const executeAeps = () => {
+    const amt = parseFloat(aepsAmt);
+    if (aadhaar.length !== 12 || isNaN(amt) || amt < 100) {
+      showToast('Enter 12-digit Aadhaar and amount >= ₹100', 'error');
+      return;
+    }
+    setBiometricScanning(true);
+    setTimeout(() => {
+      setBiometricScanning(false);
+      const comm = Math.min(10, +(amt * 0.0025).toFixed(2));
+      setSettlementBalance((b) => +(b + amt + comm).toFixed(2));
+      showToast(`AEPS ₹${amt} withdrawn via Mantra RD! Credited to Settlement Wallet (+₹${comm} comm)`);
+      setAadhaar('');
+    }, 1200);
+  };
+
+  const executeDmt = () => {
+    const amt = parseFloat(dmtAmt);
+    const fee = Math.max(10, +(amt * 0.01).toFixed(2));
+    if (isNaN(amt) || amt + fee > mainBalance) {
+      showToast('Insufficient balance for DMT + surcharge', 'error');
+      return;
+    }
+    requestTpin(`IMPS Transfer ₹${amt} (+₹${fee} fee) to ${dmtBeneficiary}`, (pin) => {
+      if (pin !== '1234') {
+        showToast('Invalid T-PIN! Use demo T-PIN: 1234', 'error');
+        return;
+      }
+      const opening = mainBalance;
+      const closing = +(opening - amt - fee).toFixed(2);
+      setMainBalance(closing);
+      setLedger((prev) => [
+        { id: `LDG-${Date.now().toString().slice(-4)}`, time: 'Just now', type: 'DEBIT', amount: amt + fee, opening, closing, remark: `DMT IMPS: ${dmtBeneficiary}` },
+        ...prev,
+      ]);
+      showToast(`IMPS ₹${amt} sent successfully! UTR: IMPS${Math.floor(10000000 + Math.random() * 90000000)}`);
+    });
+  };
+
+  const submitManualUtr = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanUtr = utrInput.trim();
+    const amt = parseFloat(utrAmt);
+    if (!cleanUtr || isNaN(amt) || amt <= 0) return;
+
+    if (dbUserId) {
+      try {
+        const res = await fetch('/api/wallet/fund-request', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: dbUserId,
+            amount: amt,
+            utrNumber: cleanUtr,
+            mode: 'BANK_UTR_MANUAL',
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || 'UTR submission failed', 'error');
+          return;
+        }
+        setUtrInput('');
+        setUtrAmt('');
+        showToast(`UTR ${cleanUtr} submitted for Super Admin approval! Telegram alert sent.`);
+        await loadFundRequests();
+        return;
+      } catch {
+        showToast('Network error submitting UTR', 'error');
+        return;
+      }
+    }
+
+    // Local Demo Fallback: duplicate check + add to Pending Admin Queue
+    if (usedUtrs.includes(cleanUtr) || fundRequests.some((r) => r.utrNumber === cleanUtr)) {
+      showToast(`Duplicate UTR Blocked! ${cleanUtr} has already been submitted.`, 'error');
+      return;
+    }
+    setUsedUtrs((prev) => [...prev, cleanUtr]);
+    const newReq: FundRequestRow = {
+      id: `FR-${Date.now().toString().slice(-5)}`,
+      userCode: ROLE_PROFILES[role].code,
+      userName: ROLE_PROFILES[role].name,
+      role,
+      amount: amt,
+      utrNumber: cleanUtr,
+      status: 'PENDING',
+      createdAt: 'Just now',
+      remark: `Manual Load Request (${cleanUtr})`,
+    };
+    setFundRequests((prev) => [newReq, ...prev]);
+    setUtrInput('');
+    setUtrAmt('');
+    showToast(`UTR ${cleanUtr} (₹${amt}) submitted! Switch to Super Admin → Admin Control Hub to approve.`);
+  };
+
+  const handleFundAction = async (requestId: string, action: 'APPROVE' | 'REJECT') => {
+    setProcessingReqId(requestId);
+    const targetReq = fundRequests.find((r) => r.id === requestId);
+
+    if (dbUserId && !requestId.startsWith('FR-')) {
+      try {
+        const res = await fetch('/api/admin/fund-requests', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ requestId, action, adminCode: 'ADM001' }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || 'Action failed', 'error');
+          setProcessingReqId(null);
+          return;
+        }
+        showToast(`Fund Request ${action === 'APPROVE' ? 'Approved & Credited' : 'Rejected'}!`);
+        await Promise.all([loadFundRequests(), loadDashboardData()]);
+        setProcessingReqId(null);
+        return;
+      } catch {
+        showToast('Network error updating fund request', 'error');
+        setProcessingReqId(null);
+        return;
+      }
+    }
+
+    // Local Demo Fallback
+    setFundRequests((prev) =>
+      prev.map((r) => (r.id === requestId ? { ...r, status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED' } : r))
+    );
+    if (action === 'APPROVE' && targetReq) {
+      const opening = mainBalance;
+      const closing = +(opening + targetReq.amount).toFixed(2);
+      setMainBalance(closing);
+      setLedger((prev) => [
+        {
+          id: `LDG-${Date.now().toString().slice(-4)}`,
+          time: 'Just now',
+          type: 'CREDIT',
+          amount: targetReq.amount,
+          opening,
+          closing,
+          remark: `Wallet Load Approved (UTR: ${targetReq.utrNumber})`,
+        },
+        ...prev,
+      ]);
+      showToast(`Approved! ₹${targetReq.amount.toLocaleString('en-IN')} credited (UTR: ${targetReq.utrNumber})`);
+    } else {
+      showToast(`Fund request rejected.`, 'error');
+    }
+    setProcessingReqId(null);
+  };
+
+  const openQuickService = (targetNav: NavKey, subTab?: 'MOBILE' | 'DTH' | 'BBPS' | 'FASTAG' | 'CC') => {
+    setNav(targetNav);
+    if (subTab) {
+      setServiceTab(subTab);
+      const first = operators.find((o) => o.category === subTab);
+      if (first) setSelectedOp(first.code);
+    }
+  };
+
+  const PG_WISE_DATA = [
+    { name: 'Razorpay PG (UPI)', today: 14500, mtd: 482000, ytd: 6612875 },
+    { name: 'MJ Pay Direct PG', today: 8200, mtd: 315400, ytd: 5956256 },
+    { name: 'Premium PG 5C', today: 5000, mtd: 198000, ytd: 4132799 },
+    { name: 'Manual Bank UTR', today: 12000, mtd: 142500, ytd: 1823068 },
+  ];
+
+  const SERVICE_WISE_DATA = [
+    { name: 'BBPS Utility Bills', today: 1840, mtd: 245000, ytd: 6627117.66, color: 'bg-blue-600' },
+    { name: 'AEPS Cash Withdrawal', today: 6000, mtd: 390000, ytd: 10845200.0, color: 'bg-orange-500' },
+    { name: 'DMT IMPS Transfer', today: 5000, mtd: 185000, ytd: 2760995.78, color: 'bg-amber-500' },
+    { name: 'Mobile & DTH Recharge', today: 299, mtd: 94200, ytd: 2410500.0, color: 'bg-emerald-500' },
+    { name: 'Credit Card Payment', today: 0, mtd: 62000, ytd: 2150400.0, color: 'bg-violet-500' },
+  ];
+
+  const PERF_METRICS = {
+    TRANSACTIONS: { today: '₹13,139.00', mtd: '₹9,76,200.00', ytd: '₹2,76,16,379.44' },
+    COMMISSIONS: { today: '₹284.50', mtd: '₹18,420.00', ytd: '₹4,92,180.25' },
+    TOPUP: { today: '₹25,000.00', mtd: '₹8,40,000.00', ytd: '₹2,41,10,000.00' },
+  };
+
+  const downloadCsv = (filename: string, rows: Array<Record<string, any>>) => {
+    const headers = Object.keys(rows[0] || {});
+    const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => `"${r[h]}"`).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Downloaded ${filename}`);
+  };
+
+  const NAV_LABELS: Record<NavKey, string> = {
+    HOME: 'Home',
+    DASHBOARD: 'Transaction Summary & Analytics',
+    RECHARGE: 'Recharge & BBPS',
+    AEPS: 'AEPS Cash Withdrawal',
+    DMT: 'DMT Money Transfer',
+    TRAVEL: 'Travel Hub',
+    WALLET: 'Wallet & Add Fund',
+    PASSBOOK: 'Passbook & Reports',
+    NETWORK: 'Partner Network',
+    ADMIN: 'Admin Control Hub',
+    HELPDESK: 'Complaint & Helpdesk',
+    PROFILE: 'My Profile & KYC',
+  };
+
+  const handlePasswordChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPwd.length < 12) {
+      showToast('Password must be at least 12 characters long', 'error');
+      return;
+    }
+    if (!/[A-Z]/.test(newPwd) || !/[a-z]/.test(newPwd) || !/[0-9]/.test(newPwd) || !/[^A-Za-z0-9]/.test(newPwd)) {
+      showToast('Include uppercase, lowercase, number, and special character', 'error');
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      showToast('New Password and Confirm Password do not match', 'error');
+      return;
+    }
+    setCurrentPwd('');
+    setNewPwd('');
+    setConfirmPwd('');
+    setPwdModalOpen(false);
+    showToast('Password updated successfully! Confirmation sent via Brevo.');
+  };
+
+  const handleTpinChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newTpin.length !== 4 || !/^\d{4}$/.test(newTpin)) {
+      showToast('T-PIN must be exactly 4 digits', 'error');
+      return;
+    }
+    if (newTpin !== confirmNewTpin) {
+      showToast('New T-PIN and Confirm T-PIN do not match', 'error');
+      return;
+    }
+    setOldTpin('');
+    setNewTpin('');
+    setConfirmNewTpin('');
+    setPwdModalOpen(false);
+    showToast('4-Digit T-PIN updated successfully!');
+  };
+
+  const cardBg = dark
+    ? 'bg-slate-900/75 border-white/10 text-slate-100 backdrop-blur-xl'
+    : 'bg-white border-slate-200 text-slate-900 shadow-sm';
+  const inputBg = dark
+    ? 'bg-slate-950/70 border-white/10 text-white placeholder:text-slate-500'
+    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400';
+  const filteredOps = operators.filter((o) => o.category === serviceTab);
+  const activeProfile = ROLE_PROFILES[role];
+  const currentSlide = PROMO_SLIDES[slideIdx];
+
+  return (
+    <div className={`h-screen overflow-hidden flex transition-colors ${dark ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'}`}>
+      {/* DigiSeva-inspired Deep Navy Sidebar */}
+      <aside
+        className={`w-64 shrink-0 border-r p-4 flex flex-col justify-between ${
+          dark ? 'bg-[#071024] border-white/10 text-slate-200' : 'bg-[#0a1d4e] border-slate-800 text-slate-100'
+        }`}
+      >
+        <div>
+          <div className="flex items-center gap-3 px-2 py-2.5 mb-5 border-b border-white/10 pb-4">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center font-black text-white shadow-lg shadow-sky-500/25">
+              {brandName.slice(0, 2).toUpperCase()}
+            </div>
+            <div>
+              <div className="font-extrabold text-base tracking-tight text-white leading-tight">{brandName}</div>
+              <div className="text-[11px] text-sky-300/80">{tagline}</div>
+            </div>
+          </div>
+
+          <nav className="space-y-1 text-sm">
+            {[
+              { id: 'HOME', label: 'Home', icon: Home },
+              { id: 'DASHBOARD', label: 'Dashboard', icon: BarChart3 },
+              { id: 'RECHARGE', label: 'Recharge & BBPS', icon: Smartphone },
+              { id: 'AEPS', label: 'AEPS Service', icon: Fingerprint },
+              { id: 'DMT', label: 'DMT Transfer', icon: Send },
+              { id: 'TRAVEL', label: 'Travel Hub', icon: Plane },
+              { id: 'WALLET', label: 'Wallet & Add Fund', icon: Wallet },
+              { id: 'PASSBOOK', label: 'Passbook & Reports', icon: BookOpen },
+              ...(role !== 'RETAILER' ? [{ id: 'NETWORK', label: 'Partner Network', icon: Users }] : []),
+              ...(role === 'SUPER_ADMIN' ? [{ id: 'ADMIN', label: 'Admin Control Hub', icon: Sliders }] : []),
+              { id: 'HELPDESK', label: 'Complaint & Helpdesk', icon: HelpCircle },
+            ].map((item: any) => {
+              const Icon = item.icon;
+              const active = nav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setNav(item.id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition ${
+                    active
+                      ? 'bg-gradient-to-r from-sky-500/25 to-indigo-500/20 text-sky-300 border border-sky-400/30 shadow-sm'
+                      : 'text-slate-300/80 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-xs">
+          <div className="flex items-center justify-between mb-1">
+            <span className="font-semibold text-sky-300 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5" /> Portal Status
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">
+              {dbUserId ? 'LIVE DB' : 'DEMO'}
+            </span>
+          </div>
+          <div className="text-slate-400 text-[11px]">NPCI BBPS & AEPS Active</div>
+        </div>
+      </aside>
+
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Header Bar (Hybrid: DigiSeva + KliqPay Timer + Rich Profile Card) */}
+        <header
+          ref={dropdownRef}
+          className={`h-16 border-b px-5 flex items-center justify-between gap-3 sticky top-0 z-30 backdrop-blur-md ${
+            dark ? 'bg-slate-950/85 border-white/10' : 'bg-white/95 border-slate-200 shadow-sm'
+          }`}
+        >
+          {/* Left: Session Timer + Helpdesk Quick Pill + Role Switcher */}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-mono border border-emerald-500/30">
+              <Clock className="w-3.5 h-3.5" /> {formatTimer(sessionSecs)}
+            </span>
+
+            <div className="hidden xl:flex items-center gap-3 text-xs text-slate-400 pl-2 border-l border-white/10">
+              <span className="flex items-center gap-1.5">
+                <PhoneCall className="w-3.5 h-3.5 text-sky-400" />
+                <strong className={dark ? 'text-slate-200' : 'text-slate-800'}>Helpdesk:</strong> 8071511507
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-sky-400" /> support@mjpay.in
+              </span>
+            </div>
+
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as RoleKey)}
+              className={`text-xs rounded-lg px-2.5 py-1.5 border font-medium ${inputBg}`}
+              title="Switch Tier View"
+            >
+              <option value="RETAILER">Retailer (POS01955)</option>
+              <option value="DISTRIBUTOR">Distributor (DST00412)</option>
+              <option value="MASTER_DISTRIBUTOR">Master Dist (MD00089)</option>
+              <option value="SUPER_ADMIN">Super Admin (ADM001)</option>
+            </select>
+          </div>
+
+          {/* Right: Multi-Wallet Dropdown + Theme Toggle + Rich Profile Dropdown */}
+          <div className="flex items-center gap-2.5 relative">
+            {/* Multi-Wallet Pill */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setWalletDropdownOpen((o) => !o);
+                  setProfileDropdownOpen(false);
+                }}
+                className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#17367d] to-[#234ba6] text-white shadow-md hover:opacity-95 transition"
+              >
+                <Wallet className="w-4 h-4 text-sky-300" />
+                <div className="text-left leading-tight">
+                  <div className="text-[9px] uppercase tracking-wider text-sky-200 font-semibold">Wallets</div>
+                  <div className="text-xs font-bold font-mono">
+                    ₹{mainBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <RefreshCw
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    loadDashboardData();
+                    showToast('Wallet balances synced!');
+                  }}
+                  className={`w-3.5 h-3.5 text-sky-200 hover:text-white ${refreshingWallet ? 'animate-spin' : ''}`}
+                />
+                <ChevronDown className="w-3.5 h-3.5 text-sky-200" />
+              </button>
+
+              {walletDropdownOpen && (
+                <div className={`absolute right-0 mt-2 w-64 rounded-2xl border p-4 shadow-2xl z-40 ${dark ? 'bg-slate-900 border-white/15' : 'bg-white border-slate-200'}`}>
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Wallet Summary</div>
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex justify-between items-center p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20">
+                      <span className="text-slate-400">Main Wallet</span>
+                      <span className="font-mono font-bold text-sky-400">₹{mainBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                    <div className="flex justify-between items-center p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                      <span className="text-slate-400">AEPS Settlement</span>
+                      <span className="font-mono font-bold text-emerald-400">₹{settlementBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setWalletDropdownOpen(false);
+                      setNav('WALLET');
+                    }}
+                    className="mt-3 w-full py-2 rounded-xl bg-sky-500 text-white text-xs font-semibold hover:bg-sky-400"
+                  >
+                    + Add Money / Settlement
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Theme Toggle */}
+            <button onClick={() => setDark(!dark)} className={`p-2 rounded-xl border ${cardBg}`} title="Toggle Theme">
+              {dark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+            </button>
+
+            {/* Rich Profile Trigger (DigiSeva Style) */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setProfileDropdownOpen((o) => !o);
+                  setWalletDropdownOpen(false);
+                }}
+                className={`flex items-center gap-2.5 px-2.5 py-1 rounded-xl border transition ${cardBg}`}
+              >
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center">
+                  {activeProfile.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="hidden md:block text-left leading-tight">
+                  <div className="text-xs font-bold">{activeProfile.code}</div>
+                  <div className="text-[11px] text-slate-400 max-w-[120px] truncate">{activeProfile.name}</div>
+                </div>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {profileDropdownOpen && (
+                <div className={`absolute right-0 mt-2 w-72 rounded-2xl border overflow-hidden shadow-2xl z-40 ${dark ? 'bg-slate-900 border-white/15' : 'bg-white border-slate-200'}`}>
+                  <div className="bg-gradient-to-br from-indigo-600 to-blue-700 p-5 text-center text-white">
+                    <div className="w-12 h-12 rounded-full bg-white/20 mx-auto flex items-center justify-center mb-2">
+                      <User className="w-6 h-6" />
+                    </div>
+                    <div className="font-bold text-sm">{activeProfile.name}</div>
+                    <div className="text-xs text-sky-200 font-mono mt-0.5">{activeProfile.code} • {activeProfile.label}</div>
+                  </div>
+                  <div className="p-4 space-y-2.5 text-xs border-b border-white/10">
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 flex items-center gap-1.5"><PhoneCall className="w-3.5 h-3.5 text-sky-400" /> Mobile No.</span>
+                      <span className="font-mono font-medium">{activeProfile.phone}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 flex items-center gap-1.5"><BadgeCheck className="w-3.5 h-3.5 text-emerald-400" /> E-KYC Status</span>
+                      <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400" /> Active
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 flex items-center gap-1.5"><Mail className="w-3.5 h-3.5 text-rose-400" /> Email</span>
+                      <span className="truncate max-w-[160px]">{activeProfile.email}</span>
+                    </div>
+                  </div>
+                  <div className="p-2 space-y-1 text-xs">
+                    <button onClick={() => { setProfileDropdownOpen(false); setNav('PROFILE'); }} className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-white/5">
+                      <span className="flex items-center gap-2"><User className="w-3.5 h-3.5 text-sky-400" /> My Profile</span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                    </button>
+                    <button onClick={() => { setProfileDropdownOpen(false); setPwdModalTab('PASSWORD'); setPwdModalOpen(true); }} className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-white/5">
+                      <span className="flex items-center gap-2"><KeyRound className="w-3.5 h-3.5 text-amber-400" /> Change Password / T-PIN</span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                    </button>
+                    <button
+                      onClick={async () => {
+                        await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+                        window.location.href = '/login';
+                      }}
+                      className="mt-1 w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold flex items-center justify-center gap-2"
+                    >
+                      <LogOut className="w-3.5 h-3.5" /> Logout
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Toast */}
+        {toast && (
+          <div className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium flex items-center gap-2 ${
+            toast.type === 'success' ? 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/95 border-rose-500/40 text-rose-200'
+          }`}>
+            {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <AlertTriangle className="w-4 h-4 text-rose-400" />}
+            {toast.text}
+          </div>
+        )}
+
+        {/* Main Workspace */}
+        <main className="p-6 flex-1 overflow-y-auto space-y-6">
+          {/* Universal Back Button & Breadcrumb on all sub-pages */}
+          {nav !== 'HOME' && (
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setNav('HOME')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition hover:border-sky-400/50 ${
+                    dark
+                      ? 'bg-slate-900/80 border-white/10 text-slate-200 hover:bg-slate-800'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm'
+                  }`}
+                >
+                  <ArrowLeft className="w-4 h-4 text-sky-500" /> Back to Home
+                </button>
+                <div className="text-xs text-slate-400 flex items-center gap-1.5">
+                  <button onClick={() => setNav('HOME')} className="hover:text-sky-400">Home</button>
+                  <span>/</span>
+                  <span className={`font-semibold ${dark ? 'text-slate-100' : 'text-slate-800'}`}>{NAV_LABELS[nav]}</span>
+                </div>
+              </div>
+            </div>
+          )}
+          {/* ==================== HYBRID HOME PAGE (V3) ==================== */}
+          {nav === 'HOME' && (
+            <>
+              {/* Top Row: Quick Service Tiles (DigiSeva Style) */}
+              <div className={`rounded-2xl border p-5 ${cardBg}`}>
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-base font-bold">Quick Services</h2>
+                    <p className="text-xs text-slate-400">Select a service to launch instant checkout</p>
+                  </div>
+                  <span className="text-[11px] px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-400 font-semibold border border-sky-500/20">
+                    B2B Live Desk
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                  {[
+                    { label: 'AEPS Service', sub: 'Cash Withdrawal', icon: Fingerprint, color: 'from-blue-500 to-indigo-600', onClick: () => openQuickService('AEPS') },
+                    { label: 'DMT Transfer', sub: 'IMPS / NEFT', icon: Send, color: 'from-rose-500 to-pink-600', onClick: () => openQuickService('DMT') },
+                    { label: 'Mobile & DTH', sub: 'Up to 2.5% Comm', icon: Smartphone, color: 'from-sky-500 to-cyan-600', onClick: () => openQuickService('RECHARGE', 'MOBILE') },
+                    { label: 'BBPS Bills', sub: 'Elec, Gas, Water', icon: Zap, color: 'from-amber-500 to-orange-600', onClick: () => openQuickService('RECHARGE', 'BBPS') },
+                    { label: 'CC Payment', sub: 'Credit Card Bill', icon: CreditCard, color: 'from-violet-500 to-purple-600', onClick: () => openQuickService('RECHARGE', 'CC') },
+                    { label: 'Travel Hub', sub: 'IRCTC / Flights', icon: Plane, color: 'from-emerald-500 to-teal-600', onClick: () => openQuickService('TRAVEL') },
+                  ].map((s) => {
+                    const Icon = s.icon;
+                    return (
+                      <button
+                        key={s.label}
+                        onClick={s.onClick}
+                        className={`group p-4 rounded-2xl border text-center transition hover:-translate-y-0.5 hover:border-sky-400/50 ${
+                          dark ? 'bg-slate-950/60 border-white/10' : 'bg-slate-50/70 border-slate-200 hover:bg-white hover:shadow-md'
+                        }`}
+                      >
+                        <div className={`w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br ${s.color} text-white flex items-center justify-center shadow-lg mb-3 group-hover:scale-105 transition`}>
+                          <Icon className="w-6 h-6" />
+                        </div>
+                        <div className="font-bold text-xs">{s.label}</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">{s.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Middle Grid: Left (Promo Banner + Latest Updates) & Right (Need Help Support Desk) */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Left 2 Columns */}
+                <div className="lg:col-span-2 space-y-6">
+                  {/* Promo Banner Carousel */}
+                  <div className={`relative rounded-2xl overflow-hidden bg-gradient-to-r ${currentSlide.gradient} text-white p-7 shadow-xl`}>
+                    <div className="max-w-xl">
+                      <span className="inline-block px-2.5 py-1 rounded-full bg-white/20 text-[10px] font-bold tracking-wider uppercase mb-3">
+                        {currentSlide.badge}
+                      </span>
+                      <h3 className="text-xl md:text-2xl font-extrabold leading-snug">{currentSlide.title}</h3>
+                      <p className="text-xs md:text-sm text-white/85 mt-2 leading-relaxed">{currentSlide.subtitle}</p>
+                      <button
+                        onClick={() => openQuickService(currentSlide.target)}
+                        className="mt-5 px-5 py-2.5 rounded-xl bg-white text-slate-900 font-bold text-xs hover:bg-slate-100 transition shadow-md"
+                      >
+                        {currentSlide.cta} →
+                      </button>
+                    </div>
+                    <div className="absolute bottom-5 right-5 flex items-center gap-2">
+                      <button
+                        onClick={() => setSlideIdx((i) => (i - 1 + PROMO_SLIDES.length) % PROMO_SLIDES.length)}
+                        className="p-1.5 rounded-lg bg-black/25 hover:bg-black/40"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => setSlideIdx((i) => (i + 1) % PROMO_SLIDES.length)}
+                        className="p-1.5 rounded-lg bg-black/25 hover:bg-black/40"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Latest Updates Card (DigiSeva Gradient Header + KliqPay New Badges) */}
+                  <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
+                    <div className="bg-gradient-to-r from-sky-600 via-blue-600 to-rose-500 px-5 py-3 text-white flex items-center justify-between">
+                      <span className="font-bold text-sm flex items-center gap-2">
+                        <Bell className="w-4 h-4" /> Latest Updates & Important Notices
+                      </span>
+                      <span className="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Live Feed</span>
+                    </div>
+                    <div className="p-5 space-y-4 text-xs leading-relaxed">
+                      <div className="flex items-start gap-3 pb-3 border-b border-white/10">
+                        <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-400 font-bold text-[10px] shrink-0 mt-0.5">NEW</span>
+                        <div>
+                          <div className="font-bold text-sm mb-0.5">Pending Transaction Resolution Policy (T+3 Days)</div>
+                          <p className="text-slate-400">
+                            For any queries regarding pending transactions, please raise a ticket in Helpdesk or WhatsApp on <strong className={dark ? 'text-slate-200' : 'text-slate-800'}>+91 8071511507</strong>. Pending transactions automatically settle or refund within T+3 working days.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-3">
+                        <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 font-bold text-[10px] shrink-0 mt-0.5">ALERT</span>
+                        <div>
+                          <div className="font-bold text-sm mb-0.5">Compliance Notice for All Merchants</div>
+                          <p className="text-slate-400">
+                            Always verify beneficiary details before DMT transfer and never reuse bank UTR numbers for manual wallet top-up requests. Support hours: 10:00 AM to 9:30 PM (Mon–Sun).
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right 1 Column: "Need Help?" Hierarchy Support Card */}
+                <div className={`rounded-2xl border overflow-hidden h-fit ${cardBg}`}>
+                  <div className="bg-gradient-to-br from-[#0f172a] via-[#172554] to-[#1d4ed8] p-5 text-white flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                      <Headphones className="w-6 h-6 text-sky-300" />
+                    </div>
+                    <div>
+                      <h3 className="font-extrabold text-base">Need Help?</h3>
+                      <p className="text-xs text-sky-200/90">We&apos;re here to assist your network</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 space-y-2.5 text-xs">
+                    {[
+                      { label: 'ASM Name / Mobile', value: 'Aishwarya Kumar • 9828077005', icon: User, badge: 'bg-sky-500/15 text-sky-400' },
+                      { label: 'Distributor', value: 'Raj Alagiya • 8141381767', icon: Users, badge: 'bg-emerald-500/15 text-emerald-400' },
+                      { label: 'Help Desk', value: '8071511507', icon: Headphones, badge: 'bg-indigo-500/15 text-indigo-400' },
+                      { label: 'Onboarding Query', value: '9211332686', icon: UserPlus, badge: 'bg-rose-500/15 text-rose-400' },
+                      { label: 'Technical Support', value: '8796633642', icon: Wrench, badge: 'bg-amber-500/15 text-amber-400' },
+                      { label: 'Email Support', value: 'support@mjpay.in', icon: Mail, badge: 'bg-violet-500/15 text-violet-400' },
+                    ].map((row) => {
+                      const Icon = row.icon;
+                      return (
+                        <div
+                          key={row.label}
+                          className={`flex items-center justify-between gap-2 p-3 rounded-xl border ${
+                            dark ? 'bg-slate-950/50 border-white/5' : 'bg-slate-50 border-slate-200/80'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${row.badge}`}>
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <span className="font-semibold truncate">{row.label}</span>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-400 font-mono text-[11px] font-semibold shrink-0">
+                            {row.value}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ==================== PARTNER DASHBOARD / TRANSACTION SUMMARY ==================== */}
+          {nav === 'DASHBOARD' && (
+            <div className="space-y-6">
+              {/* Performance Summary Card */}
+              <div className={`rounded-2xl border p-5 ${cardBg}`}>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                  <div className="flex items-center gap-2 font-bold text-base">
+                    <TrendingUp className="w-5 h-5 text-sky-500" /> Performance Summary
+                  </div>
+                  <div className={`inline-flex p-1 rounded-xl border text-xs font-semibold ${dark ? 'bg-slate-950/70 border-white/10' : 'bg-slate-100 border-slate-200'}`}>
+                    {[
+                      { id: 'TRANSACTIONS', label: 'Transactions' },
+                      { id: 'COMMISSIONS', label: 'Commissions' },
+                      { id: 'TOPUP', label: 'Wallet Top-up' },
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => setPerfTab(t.id as any)}
+                        className={`px-3.5 py-1.5 rounded-lg transition ${
+                          perfTab === t.id
+                            ? 'bg-sky-600 text-white shadow-sm'
+                            : dark
+                            ? 'text-slate-400 hover:text-white'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 3 KPI Volume Cards (Today, MTD, YTD) */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className={`rounded-xl border-l-4 border-l-sky-500 border p-4 flex items-center justify-between ${dark ? 'bg-slate-950/50 border-white/10' : 'bg-sky-50/40 border-slate-200'}`}>
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Today&apos;s Volume</div>
+                      <div className="text-xl font-extrabold text-sky-500 mt-1 font-mono">{PERF_METRICS[perfTab].today}</div>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
+                      <Calendar className="w-5 h-5" />
+                    </div>
+                  </div>
+
+                  <div className={`rounded-xl border-l-4 border-l-indigo-500 border p-4 flex items-center justify-between ${dark ? 'bg-slate-950/50 border-white/10' : 'bg-indigo-50/40 border-slate-200'}`}>
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Month to Date (MTD)</div>
+                      <div className="text-xl font-extrabold text-indigo-400 mt-1 font-mono">{PERF_METRICS[perfTab].mtd}</div>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
+                      <TrendingUp className="w-5 h-5" />
+                    </div>
+                  </div>
+
+                  <div className={`rounded-xl border-l-4 border-l-rose-500 border p-4 flex items-center justify-between ${dark ? 'bg-slate-950/50 border-white/10' : 'bg-rose-50/40 border-slate-200'}`}>
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Year to Date (YTD)</div>
+                      <div className="text-xl font-extrabold text-rose-500 mt-1 font-mono">{PERF_METRICS[perfTab].ytd}</div>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
+                      <Trophy className="w-5 h-5" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* PG Wise & Service-Wise Split Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* PG Wise Panel */}
+                <div className={`rounded-2xl border border-t-4 border-t-sky-500 p-5 ${cardBg}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <h3 className="font-bold text-base text-sky-500">PG Wise</h3>
+                    <div className="flex items-center gap-2">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          value={pgSearch}
+                          onChange={(e) => setPgSearch(e.target.value)}
+                          placeholder="Search PG..."
+                          className={`pl-8 pr-3 py-1.5 rounded-lg border text-xs w-36 ${inputBg}`}
+                        />
+                      </div>
+                      <button
+                        onClick={() => downloadCsv('pg-wise-summary.csv', PG_WISE_DATA)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Download CSV
+                      </button>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="text-slate-400 border-b border-white/10">
+                        <tr>
+                          <th className="pb-2.5">PG Name</th>
+                          <th className="pb-2.5 text-right">Today</th>
+                          <th className="pb-2.5 text-right">MTD</th>
+                          <th className="pb-2.5 text-right">YTD</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {PG_WISE_DATA.filter((p) => p.name.toLowerCase().includes(pgSearch.toLowerCase())).map((pg) => (
+                          <tr key={pg.name}>
+                            <td className="py-3 font-semibold flex items-center gap-2">
+                              <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0" /> {pg.name}
+                            </td>
+                            <td className="py-3 text-right font-mono">₹{pg.today.toLocaleString('en-IN')}</td>
+                            <td className="py-3 text-right font-mono">₹{pg.mtd.toLocaleString('en-IN')}</td>
+                            <td className="py-3 text-right font-mono font-bold text-sky-400">₹{pg.ytd.toLocaleString('en-IN')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Service-Wise Panel + Visual Bar Chart */}
+                <div className={`rounded-2xl border border-t-4 border-t-rose-500 p-5 space-y-5 ${cardBg}`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-bold text-base text-rose-500">Service-Wise</h3>
+                    <button
+                      onClick={() => downloadCsv('service-wise-summary.csv', SERVICE_WISE_DATA)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Download CSV
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="text-slate-400 border-b border-white/10">
+                        <tr>
+                          <th className="pb-2.5">Service</th>
+                          <th className="pb-2.5 text-right">Today</th>
+                          <th className="pb-2.5 text-right">MTD</th>
+                          <th className="pb-2.5 text-right">YTD</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {SERVICE_WISE_DATA.map((s) => (
+                          <tr key={s.name}>
+                            <td className="py-2.5 font-semibold flex items-center gap-2">
+                              <span className={`w-2.5 h-2.5 rounded-full ${s.color}`} /> {s.name}
+                            </td>
+                            <td className="py-2.5 text-right font-mono">₹{s.today.toLocaleString('en-IN')}</td>
+                            <td className="py-2.5 text-right font-mono">₹{s.mtd.toLocaleString('en-IN')}</td>
+                            <td className="py-2.5 text-right font-mono font-bold">₹{s.ytd.toLocaleString('en-IN')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Visual Bar Chart (YTD Comparison) */}
+                  <div className={`rounded-xl border p-4 ${dark ? 'bg-slate-950/60 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                    <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">YTD Volume Distribution</div>
+                    <div className="flex items-end justify-between gap-3 h-36 pt-2">
+                      {SERVICE_WISE_DATA.map((s) => {
+                        const maxYtd = Math.max(...SERVICE_WISE_DATA.map((x) => x.ytd));
+                        const pct = Math.max(14, Math.round((s.ytd / maxYtd) * 100));
+                        return (
+                          <div key={s.name} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
+                            <span className="text-[10px] font-mono text-slate-400 opacity-0 group-hover:opacity-100 transition">
+                              ₹{(s.ytd / 100000).toFixed(1)}L
+                            </span>
+                            <div
+                              style={{ height: `${pct}%` }}
+                              className={`w-full max-w-[38px] rounded-t-lg ${s.color} transition-all duration-500 shadow-md`}
+                              title={`${s.name}: ₹${s.ytd.toLocaleString('en-IN')}`}
+                            />
+                            <span className="text-[10px] text-slate-400 truncate max-w-[70px] text-center">{s.name.split(' ')[0]}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== RECHARGE & BBPS TAB (Bizz Solution Fast Flow) ==================== */}
+          {nav === 'RECHARGE' && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'MOBILE', label: 'Mobile', icon: Smartphone },
+                  { id: 'DTH', label: 'DTH', icon: Tv },
+                  { id: 'BBPS', label: 'Electricity / BBPS', icon: Zap },
+                  { id: 'FASTAG', label: 'FASTag', icon: Car },
+                  { id: 'CC', label: 'Credit Card', icon: CreditCard },
+                ].map((tab: any) => {
+                  const Icon = tab.icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => {
+                        setServiceTab(tab.id);
+                        const first = operators.find((o) => o.category === tab.id);
+                        if (first) setSelectedOp(first.code);
+                      }}
+                      className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition ${
+                        serviceTab === tab.id ? 'bg-sky-500 text-white border-sky-400 shadow-lg shadow-sky-500/20' : cardBg
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                <div className={`lg:col-span-2 rounded-2xl border p-6 ${cardBg}`}>
+                  <h2 className="text-lg font-bold mb-4">{serviceTab} Fast Checkout</h2>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1.5">Operator</label>
+                      <select value={selectedOp} onChange={(e) => setSelectedOp(e.target.value)} className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}>
+                        {filteredOps.map((o) => (
+                          <option key={o.code} value={o.code}>
+                            {o.name} ({o.retComm}% comm)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1.5">Customer / Consumer No.</label>
+                      <input value={custNumber} onChange={(e) => setCustNumber(e.target.value)} placeholder="98250XXXXX" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1.5">Amount (₹)</label>
+                      <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="299" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                    </div>
+                    <button onClick={executeRecharge} className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-semibold text-sm hover:opacity-95">
+                      Proceed to Pay (T-PIN)
+                    </button>
+                  </div>
+                </div>
+
+                <div className={`lg:col-span-3 rounded-2xl border p-6 ${cardBg}`}>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-bold">Recent Transactions</h3>
+                    <button onClick={loadDashboardData} className="text-xs text-sky-400 flex items-center gap-1 hover:underline">
+                      <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs text-slate-400 border-b border-white/10">
+                        <tr>
+                          <th className="pb-2">TXN ID</th>
+                          <th className="pb-2">Operator</th>
+                          <th className="pb-2">Number</th>
+                          <th className="pb-2">Amount</th>
+                          <th className="pb-2">Status</th>
+                          <th className="pb-2">Receipt</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {txns.map((t) => (
+                          <tr key={t.id}>
+                            <td className="py-2.5 font-mono text-xs">{t.id}</td>
+                            <td className="py-2.5">{t.operator}</td>
+                            <td className="py-2.5 font-mono text-xs">{t.number}</td>
+                            <td className="py-2.5 font-semibold">₹{t.amount}</td>
+                            <td className="py-2.5">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/15 text-emerald-400">{t.status}</span>
+                            </td>
+                            <td className="py-2.5">
+                              <button onClick={() => setReceiptTxn(t)} className="text-sky-400 hover:underline flex items-center gap-1 text-xs">
+                                <Printer className="w-3.5 h-3.5" /> Print
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {nav === 'AEPS' && (
+            <div className={`max-w-xl rounded-2xl border p-6 ${cardBg}`}>
+              <h2 className="text-lg font-bold mb-1 flex items-center gap-2"><Fingerprint className="w-5 h-5 text-sky-400" /> AEPS Cash Withdrawal</h2>
+              <p className="text-xs text-slate-400 mb-5">Mantra / Morpho RD Service Ready • Instant Settlement Wallet Credit</p>
+              <div className="space-y-4">
+                <input value={aadhaar} onChange={(e) => setAadhaar(e.target.value)} maxLength={12} placeholder="12-Digit Aadhaar Number" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                <select value={aepsBank} onChange={(e) => setAepsBank(e.target.value)} className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}>
+                  <option>State Bank of India</option>
+                  <option>Bank of Baroda</option>
+                  <option>HDFC Bank</option>
+                  <option>ICICI Bank</option>
+                </select>
+                <input type="number" value={aepsAmt} onChange={(e) => setAepsAmt(e.target.value)} placeholder="Amount (₹)" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                <button onClick={executeAeps} disabled={biometricScanning} className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-semibold text-sm">
+                  {biometricScanning ? 'Capturing Biometric Fingerprint...' : 'Capture Biometric & Withdraw'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {nav === 'DMT' && (
+            <div className={`max-w-xl rounded-2xl border p-6 ${cardBg}`}>
+              <h2 className="text-lg font-bold mb-1 flex items-center gap-2"><Send className="w-5 h-5 text-sky-400" /> Domestic Money Transfer (IMPS/NEFT)</h2>
+              <p className="text-xs text-slate-400 mb-5">Verified Beneficiary • Instant Bank Credit</p>
+              <div className="space-y-4">
+                <select value={dmtBeneficiary} onChange={(e) => setDmtBeneficiary(e.target.value)} className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}>
+                  <option>Sanofar Jawrawala • HDFC0001245</option>
+                  <option>M J Digital Current A/C • SBIN0004821</option>
+                </select>
+                <input type="number" value={dmtAmt} onChange={(e) => setDmtAmt(e.target.value)} placeholder="Transfer Amount (₹)" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                <button onClick={executeDmt} className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-semibold text-sm">
+                  Send via IMPS (T-PIN Required)
+                </button>
+              </div>
+            </div>
+          )}
+
+          {nav === 'TRAVEL' && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {['IRCTC Rail Booking', 'Domestic & International Flights', 'Bus & Hotel Packages'].map((title) => (
+                <div key={title} className={`rounded-2xl border p-6 ${cardBg}`}>
+                  <Plane className="w-6 h-6 text-sky-400 mb-3" />
+                  <h3 className="font-bold mb-1">{title}</h3>
+                  <p className="text-xs text-slate-400 mb-4">Authorized B2B Travel Agent Desk with instant PNR & GST Invoice.</p>
+                  <button onClick={() => showToast(`Launching ${title} module...`)} className="px-4 py-2 rounded-xl bg-sky-500/15 text-sky-400 text-xs font-semibold">
+                    Open Desk
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {nav === 'WALLET' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <form onSubmit={submitManualUtr} className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}>
+                <h2 className="font-bold text-base">Manual Bank / UPI UTR Load Request</h2>
+                <p className="text-xs text-slate-400">Zero PG fee. Duplicate UTRs (test with <code className="text-amber-400">433519820112</code>) are automatically blocked.</p>
+                <input value={utrInput} onChange={(e) => setUtrInput(e.target.value)} placeholder="12-Digit UTR / Reference No." required className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                <input type="number" value={utrAmt} onChange={(e) => setUtrAmt(e.target.value)} placeholder="Amount (₹)" required className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                <button type="submit" className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-semibold text-sm">Submit UTR for Admin Approval</button>
+              </form>
+
+              <div className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}>
+                <h2 className="font-bold text-base">AEPS Settlement (Move to Main Wallet)</h2>
+                <div className="text-2xl font-bold text-emerald-400">₹{settlementBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                <button
+                  onClick={() => {
+                    if (settlementBalance <= 0) return;
+                    const amt = settlementBalance;
+                    setMainBalance((b) => +(b + amt).toFixed(2));
+                    setSettlementBalance(0);
+                    showToast(`Moved ₹${amt} from Settlement Wallet to Main Wallet!`);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm"
+                >
+                  Move Full Balance to Main Wallet
+                </button>
+              </div>
+            </div>
+          )}
+
+          {nav === 'PASSBOOK' && (
+            <div className={`rounded-2xl border p-6 ${cardBg}`}>
+              <h2 className="font-bold text-lg mb-4">Immutable Wallet Passbook Ledger</h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-xs text-slate-400 border-b border-white/10">
+                    <tr>
+                      <th className="pb-2">Time</th>
+                      <th className="pb-2">Type</th>
+                      <th className="pb-2">Opening</th>
+                      <th className="pb-2">Amount</th>
+                      <th className="pb-2">Closing</th>
+                      <th className="pb-2">Remark</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {ledger.map((l) => (
+                      <tr key={l.id}>
+                        <td className="py-2.5 text-xs text-slate-400">{l.time}</td>
+                        <td className="py-2.5">
+                          <span className={`inline-flex items-center gap-1 text-xs font-semibold ${l.type === 'CREDIT' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {l.type === 'CREDIT' ? <ArrowDownLeft className="w-3.5 h-3.5" /> : <ArrowUpRight className="w-3.5 h-3.5" />}
+                            {l.type}
+                          </span>
+                        </td>
+                        <td className="py-2.5 font-mono text-xs">₹{l.opening.toFixed(2)}</td>
+                        <td className="py-2.5 font-mono font-bold">₹{l.amount.toFixed(2)}</td>
+                        <td className="py-2.5 font-mono text-xs">₹{l.closing.toFixed(2)}</td>
+                        <td className="py-2.5 text-xs">{l.remark}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {nav === 'NETWORK' && (
+            <div className="space-y-6">
+              <div className={`rounded-2xl border p-6 flex flex-wrap gap-3 items-end ${cardBg}`}>
+                <div className="flex-1 min-w-[200px]">
+                  <label className="text-xs text-slate-400 block mb-1">Onboard New Partner Name</label>
+                  <input value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} placeholder="Shop / Agent Name" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                </div>
+                <select value={newPartnerRole} onChange={(e) => setNewPartnerRole(e.target.value)} className={`rounded-xl border px-3 py-2 text-sm ${inputBg}`}>
+                  <option value="RETAILER">Retailer</option>
+                  <option value="DISTRIBUTOR">Distributor</option>
+                </select>
+                <button
+                  onClick={() => {
+                    if (!newPartnerName.trim()) return;
+                    setPartners((p) => [{ code: `USR${Math.floor(1000 + Math.random() * 9000)}`, name: newPartnerName, role: newPartnerRole, city: 'Ahmedabad', balance: 0 }, ...p]);
+                    setNewPartnerName('');
+                    showToast('New partner onboarded successfully!');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-sky-500 text-white text-sm font-semibold flex items-center gap-1"
+                >
+                  <Plus className="w-4 h-4" /> Create Partner
+                </button>
+              </div>
+
+              <div className={`rounded-2xl border p-6 ${cardBg}`}>
+                <h3 className="font-bold mb-4">Downline Network</h3>
+                <div className="space-y-3">
+                  {partners.map((p) => (
+                    <div key={p.code} className="flex items-center justify-between p-3 rounded-xl border border-white/10">
+                      <div>
+                        <div className="font-semibold text-sm">{p.name} <span className="text-xs text-sky-400 font-mono">({p.code})</span></div>
+                        <div className="text-xs text-slate-400">{p.role} • {p.city}</div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <span className="font-mono font-bold text-sm">₹{p.balance.toFixed(2)}</span>
+                        <button
+                          onClick={() => {
+                            setPartners((prev) => prev.map((x) => (x.code === p.code ? { ...x, balance: x.balance + 1000 } : x)));
+                            setMainBalance((b) => +(b - 1000).toFixed(2));
+                            showToast(`Transferred ₹1,000 to ${p.name}`);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-semibold"
+                        >
+                          + Send ₹1,000
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {nav === 'ADMIN' && role === 'SUPER_ADMIN' && (
+            <div className="space-y-6">
+              {/* Pending Manual UTR Fund Approval Queue */}
+              <div className={`rounded-2xl border border-t-4 border-t-amber-500 p-6 ${cardBg}`}>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h2 className="font-bold text-base flex items-center gap-2">
+                      <Wallet className="w-5 h-5 text-amber-400" /> Manual UTR Fund Requests (Approval Queue)
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Verify bank statement UTR before approving. Approved requests credit Main Wallet & Passbook atomically.
+                    </p>
+                  </div>
+                  <button
+                    onClick={loadFundRequests}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-400 text-xs font-semibold hover:bg-sky-500/25"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Sync Queue
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="text-slate-400 border-b border-white/10">
+                      <tr>
+                        <th className="pb-2.5">Partner</th>
+                        <th className="pb-2.5">UTR / Ref No.</th>
+                        <th className="pb-2.5">Amount</th>
+                        <th className="pb-2.5">Time</th>
+                        <th className="pb-2.5">Status</th>
+                        <th className="pb-2.5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {fundRequests.map((req) => (
+                        <tr key={req.id}>
+                          <td className="py-3">
+                            <div className="font-bold">{req.userName}</div>
+                            <div className="text-[11px] text-slate-400 font-mono">{req.userCode} • {req.role}</div>
+                          </td>
+                          <td className="py-3 font-mono font-semibold text-sky-400">{req.utrNumber}</td>
+                          <td className="py-3 font-mono font-bold text-sm">₹{req.amount.toLocaleString('en-IN')}</td>
+                          <td className="py-3 text-slate-400">{req.createdAt}</td>
+                          <td className="py-3">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                req.status === 'APPROVED'
+                                  ? 'bg-emerald-500/15 text-emerald-400'
+                                  : req.status === 'REJECTED'
+                                  ? 'bg-rose-500/15 text-rose-400'
+                                  : 'bg-amber-500/15 text-amber-400'
+                              }`}
+                            >
+                              {req.status}
+                            </span>
+                          </td>
+                          <td className="py-3 text-right">
+                            {req.status === 'PENDING' ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  disabled={processingReqId === req.id}
+                                  onClick={() => handleFundAction(req.id, 'APPROVE')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-50"
+                                >
+                                  <Check className="w-3.5 h-3.5" /> Approve
+                                </button>
+                                <button
+                                  disabled={processingReqId === req.id}
+                                  onClick={() => handleFundAction(req.id, 'REJECT')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white font-semibold disabled:opacity-50"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" /> Reject
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-500">Processed</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className={`rounded-2xl border p-6 ${cardBg}`}>
+                <h2 className="font-bold text-base mb-4">White-Label Portal Branding</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <input value={brandName} onChange={(e) => setBrandName(e.target.value)} className={`rounded-xl border px-3 py-2 text-sm ${inputBg}`} placeholder="Brand Name" />
+                  <input value={tagline} onChange={(e) => setTagline(e.target.value)} className={`rounded-xl border px-3 py-2 text-sm ${inputBg}`} placeholder="Tagline" />
+                </div>
+              </div>
+
+              <div className={`rounded-2xl border p-6 ${cardBg}`}>
+                <h2 className="font-bold text-base mb-4">Live Commission Slab Editor & API Provider Switcher</h2>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="text-xs text-slate-400 border-b border-white/10">
+                      <tr>
+                        <th className="pb-2">Operator</th>
+                        <th className="pb-2">Active API Provider</th>
+                        <th className="pb-2">Retailer %</th>
+                        <th className="pb-2">Dist %</th>
+                        <th className="pb-2">MD %</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {operators.map((op) => (
+                        <tr key={op.code}>
+                          <td className="py-2.5 font-medium">{op.name}</td>
+                          <td className="py-2.5">
+                            <select
+                              value={op.provider}
+                              onChange={(e) => {
+                                const val = e.target.value as OperatorRow['provider'];
+                                setOperators((prev) => prev.map((o) => (o.code === op.code ? { ...o, provider: val } : o)));
+                                showToast(`${op.name} switched to ${val}`);
+                              }}
+                              className={`rounded-lg border px-2 py-1 text-xs ${inputBg}`}
+                            >
+                              <option value="PAYSPRINT">PAYSPRINT</option>
+                              <option value="CYRUS">CYRUS</option>
+                              <option value="INSTANTPAY">INSTANTPAY</option>
+                            </select>
+                          </td>
+                          <td className="py-2.5">
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={op.retComm}
+                              onChange={(e) => setOperators((prev) => prev.map((o) => (o.code === op.code ? { ...o, retComm: parseFloat(e.target.value) || 0 } : o)))}
+                              className={`w-20 rounded-lg border px-2 py-1 text-xs ${inputBg}`}
+                            />
+                          </td>
+                          <td className="py-2.5">
+                            <input
+                              type="number"
+                              step="0.05"
+                              value={op.distComm}
+                              onChange={(e) => setOperators((prev) => prev.map((o) => (o.code === op.code ? { ...o, distComm: parseFloat(e.target.value) || 0 } : o)))}
+                              className={`w-20 rounded-lg border px-2 py-1 text-xs ${inputBg}`}
+                            />
+                          </td>
+                          <td className="py-2.5">
+                            <input
+                              type="number"
+                              step="0.05"
+                              value={op.mdComm}
+                              onChange={(e) => setOperators((prev) => prev.map((o) => (o.code === op.code ? { ...o, mdComm: parseFloat(e.target.value) || 0 } : o)))}
+                              className={`w-20 rounded-lg border px-2 py-1 text-xs ${inputBg}`}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {nav === 'HELPDESK' && (
+            <div className={`max-w-xl rounded-2xl border p-6 ${cardBg}`}>
+              <h2 className="font-bold text-lg mb-2">Raise Dispute / Complaint Ticket</h2>
+              <p className="text-xs text-slate-400 mb-4">For pending transactions, standard resolution window is T+3 working days.</p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  showToast('Complaint Ticket #TKT-' + Math.floor(10000 + Math.random() * 90000) + ' submitted!');
+                }}
+                className="space-y-3"
+              >
+                <input required placeholder="Transaction ID (e.g., TXN982341)" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                <textarea required rows={3} placeholder="Describe your issue..." className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                <button type="submit" className="px-5 py-2.5 rounded-xl bg-sky-500 text-white text-sm font-semibold">Submit Ticket</button>
+              </form>
+            </div>
+          )}
+
+          {/* ==================== MY PROFILE & KYC PAGE (Hybrid: DigiSeva + Bizz Solution) ==================== */}
+          {nav === 'PROFILE' && (
+            <div className="max-w-5xl mx-auto space-y-6">
+              {/* DigiSeva-style Gradient Banner Profile Header */}
+              <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
+                <div className="h-24 bg-gradient-to-r from-[#0a1d4e] via-[#1d4ed8] to-[#0284c7]" />
+                <div className="px-6 pt-4 pb-6 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div
+                      className={`-mt-14 w-20 h-20 rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 border-4 text-white font-black text-2xl flex items-center justify-center shadow-xl shrink-0 ${
+                        dark ? 'border-slate-900' : 'border-white'
+                      }`}
+                    >
+                      {activeProfile.name.slice(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                      <h2 className="text-xl font-extrabold leading-tight">{activeProfile.name}</h2>
+                      <div className="flex items-center gap-2.5 mt-1 text-xs">
+                        <span className="font-mono text-slate-400"># {activeProfile.code}</span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold border border-emerald-500/20">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Active
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setEditingProfile((e) => !e)}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-semibold transition ${
+                        editingProfile ? 'bg-sky-500 text-white border-sky-400' : cardBg
+                      }`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" /> {editingProfile ? 'Close Edit Form' : 'Edit Shop Details'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPwdModalTab('PASSWORD');
+                        setPwdModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 text-white text-xs font-semibold hover:opacity-95"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" /> Change Password / T-PIN
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Contact Details Card (DigiSeva Style) */}
+              <div className={`rounded-2xl border p-6 ${cardBg}`}>
+                <h3 className="font-bold text-sm mb-4 flex items-center gap-2">
+                  <PhoneCall className="w-4 h-4 text-sky-400" /> Contact Details
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Mobile</div>
+                    <div className="font-mono font-bold text-sm">(XXX)XXX-{activeProfile.phone.slice(-4)}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Email</div>
+                    <div className="font-semibold text-sm">{activeProfile.email}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Mobile App Enabled</div>
+                    <div className="font-semibold text-sm text-emerald-400">Yes</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Compliance & KYC Details Card (DigiSeva Style) */}
+              <div className={`rounded-2xl border p-6 ${cardBg}`}>
+                <h3 className="font-bold text-sm mb-4 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" /> Compliance & KYC Details
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Aadhaar</div>
+                    <div className="font-mono font-bold text-sm">{shopProfile.aadhaarMasked}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">PAN No.</div>
+                    <div className="font-mono font-bold text-sm">{shopProfile.panNumber}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">GST No.</div>
+                    <div className="font-mono font-semibold text-sm">{shopProfile.gstNumber}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">E-KYC Status</div>
+                    <div className="font-bold text-sm text-emerald-400">Verified (Active)</div>
+                  </div>
+                  <div className="md:col-span-2">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Parent User</div>
+                    <div className="font-semibold text-sm">{shopProfile.parentUser}</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Editable Shop & Business Details (Bizz Solution Style) */}
+              {editingProfile && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setEditingProfile(false);
+                    showToast('Shop & Profile details saved successfully!');
+                  }}
+                  className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}
+                >
+                  <h3 className="font-bold text-sm flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-sky-400" /> Edit Business & Address Details
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    <div>
+                      <label className="text-slate-400 block mb-1">Shop Name</label>
+                      <input value={shopProfile.shopName} onChange={(e) => setShopProfile({ ...shopProfile, shopName: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">Contact Person</label>
+                      <input value={shopProfile.contactPerson} onChange={(e) => setShopProfile({ ...shopProfile, contactPerson: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">Date of Birth</label>
+                      <input type="date" value={shopProfile.dob} onChange={(e) => setShopProfile({ ...shopProfile, dob: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-slate-400 block mb-1">Address</label>
+                      <input value={shopProfile.address} onChange={(e) => setShopProfile({ ...shopProfile, address: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">WhatsApp No.</label>
+                      <input value={shopProfile.whatsapp} onChange={(e) => setShopProfile({ ...shopProfile, whatsapp: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">State</label>
+                      <input value={shopProfile.state} onChange={(e) => setShopProfile({ ...shopProfile, state: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">City</label>
+                      <input value={shopProfile.city} onChange={(e) => setShopProfile({ ...shopProfile, city: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">Zipcode</label>
+                      <input value={shopProfile.zipcode} onChange={(e) => setShopProfile({ ...shopProfile, zipcode: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button type="button" onClick={() => setEditingProfile(false)} className="px-4 py-2 rounded-xl border border-white/10 text-xs font-semibold">
+                      Cancel
+                    </button>
+                    <button type="submit" className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+                      Save Changes
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* My Documents Card (DigiSeva Style) */}
+              <div className={`rounded-2xl border p-6 ${cardBg}`}>
+                <h3 className="font-bold text-sm mb-4 flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-sky-400" /> My Documents
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {[
+                    { label: 'View Certificate', sub: 'Authorized Agent Certificate', icon: Award },
+                    { label: 'View ID Card', sub: 'Digital Partner ID Card', icon: BadgeCheck },
+                    { label: 'View BC Certificate', sub: 'Business Correspondent Cert.', icon: ShieldCheck },
+                  ].map((doc) => {
+                    const Icon = doc.icon;
+                    return (
+                      <button
+                        key={doc.label}
+                        onClick={() => showToast(`Generating printable ${doc.label} for ${activeProfile.code}...`)}
+                        className={`flex items-center gap-3 p-4 rounded-xl border text-left transition hover:border-sky-400/50 ${
+                          dark ? 'bg-slate-950/50 border-white/10 hover:bg-slate-900' : 'bg-slate-50 border-slate-200 hover:bg-white'
+                        }`}
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="font-bold text-xs">{doc.label}</div>
+                          <div className="text-[11px] text-slate-400">{doc.sub}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* T-PIN Modal */}
+      {tpinModal.open && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`w-full max-w-sm rounded-2xl border p-6 ${cardBg}`}>
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-bold flex items-center gap-2"><Lock className="w-5 h-5 text-sky-400" /> Enter T-PIN</h3>
+              <button onClick={() => setTpinModal({ open: false, action: () => {}, summary: '' })}><X className="w-4 h-4" /></button>
+            </div>
+            <p className="text-xs text-slate-400 mb-4">{tpinModal.summary}</p>
+            <input
+              type="password"
+              maxLength={4}
+              value={tpinInput}
+              onChange={(e) => setTpinInput(e.target.value)}
+              placeholder="Demo T-PIN: 1234"
+              className={`w-full rounded-xl border px-4 py-3 text-center tracking-widest font-mono text-lg mb-4 ${inputBg}`}
+            />
+            <button onClick={confirmTpin} className="w-full py-2.5 rounded-xl bg-sky-500 text-white font-semibold text-sm">Confirm & Pay</button>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password & T-PIN Modal (Hybrid: DigiSeva Gradient Popup + Bizz Solution Policy Box) */}
+      {pwdModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`w-full max-w-md rounded-2xl border overflow-hidden shadow-2xl ${cardBg}`}>
+            <div className="bg-gradient-to-r from-sky-600 via-blue-600 to-rose-500 px-5 py-3.5 text-white flex items-center justify-between">
+              <span className="font-bold text-sm flex items-center gap-2">
+                <KeyRound className="w-4 h-4" /> Security Settings
+              </span>
+              <button onClick={() => setPwdModalOpen(false)} className="hover:opacity-80">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5">
+              {/* Tabs: Password vs T-PIN */}
+              <div className={`grid grid-cols-2 p-1 rounded-xl border mb-4 text-xs font-semibold ${dark ? 'bg-slate-950/70 border-white/10' : 'bg-slate-100 border-slate-200'}`}>
+                <button
+                  type="button"
+                  onClick={() => setPwdModalTab('PASSWORD')}
+                  className={`py-2 rounded-lg transition ${pwdModalTab === 'PASSWORD' ? 'bg-sky-600 text-white' : 'text-slate-400'}`}
+                >
+                  Change Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPwdModalTab('TPIN')}
+                  className={`py-2 rounded-lg transition ${pwdModalTab === 'TPIN' ? 'bg-sky-600 text-white' : 'text-slate-400'}`}
+                >
+                  Create / Reset T-PIN
+                </button>
+              </div>
+
+              {pwdModalTab === 'PASSWORD' ? (
+                <form onSubmit={handlePasswordChange} className="space-y-3.5">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Current Password *</label>
+                    <div className="relative">
+                      <input
+                        type={showPwdFields ? 'text' : 'password'}
+                        required
+                        value={currentPwd}
+                        onChange={(e) => setCurrentPwd(e.target.value)}
+                        placeholder="Enter current password"
+                        className={`w-full rounded-xl border px-3 py-2.5 pr-10 text-sm ${inputBg}`}
+                      />
+                      <button type="button" onClick={() => setShowPwdFields((s) => !s)} className="absolute right-3 top-2.5 text-slate-400 hover:text-sky-400">
+                        {showPwdFields ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">New Password *</label>
+                    <input
+                      type={showPwdFields ? 'text' : 'password'}
+                      required
+                      value={newPwd}
+                      onChange={(e) => setNewPwd(e.target.value)}
+                      placeholder="Min 12 characters"
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Confirm New Password *</label>
+                    <input
+                      type={showPwdFields ? 'text' : 'password'}
+                      required
+                      value={confirmPwd}
+                      onChange={(e) => setConfirmPwd(e.target.value)}
+                      placeholder="Re-enter new password"
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}
+                    />
+                  </div>
+
+                  {/* Bizz Solution style highlighted Password Policy Note */}
+                  <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 text-[11px] text-amber-300 space-y-1">
+                    <div className="font-bold text-amber-400">Password Policy:</div>
+                    <div>• At least 1 uppercase and 1 lowercase letter</div>
+                    <div>• At least 1 number and 1 special character (@, #, $, !, etc.)</div>
+                    <div>• Minimum 12 characters required</div>
+                  </div>
+
+                  <div className="flex gap-2 pt-1">
+                    <button type="submit" className="flex-1 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs">
+                      Update Password
+                    </button>
+                    <button type="button" onClick={() => setPwdModalOpen(false)} className="px-4 py-2.5 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-white font-semibold text-xs">
+                      Close
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleTpinChange} className="space-y-3.5">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Current T-PIN *</label>
+                    <input
+                      type="password"
+                      maxLength={4}
+                      required
+                      value={oldTpin}
+                      onChange={(e) => setOldTpin(e.target.value)}
+                      placeholder="Current 4-digit T-PIN (Demo: 1234)"
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono tracking-widest ${inputBg}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">New 4-Digit T-PIN *</label>
+                    <input
+                      type="password"
+                      maxLength={4}
+                      required
+                      value={newTpin}
+                      onChange={(e) => setNewTpin(e.target.value)}
+                      placeholder="••••"
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono tracking-widest ${inputBg}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Confirm New T-PIN *</label>
+                    <input
+                      type="password"
+                      maxLength={4}
+                      required
+                      value={confirmNewTpin}
+                      onChange={(e) => setConfirmNewTpin(e.target.value)}
+                      placeholder="••••"
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono tracking-widest ${inputBg}`}
+                    />
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <button type="submit" className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs">
+                      Save New T-PIN
+                    </button>
+                    <button type="button" onClick={() => setPwdModalOpen(false)} className="px-4 py-2.5 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-white font-semibold text-xs">
+                      Close
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Receipt Modal */}
+      {receiptTxn && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white text-slate-900 p-6 shadow-2xl">
+            <div className="text-center border-b pb-3 mb-4">
+              <div className="font-black text-lg text-sky-600">{brandName}</div>
+              <div className="text-xs text-slate-500">Customer Payment Receipt</div>
+            </div>
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between"><span className="text-slate-500">TXN ID</span><span className="font-mono font-bold">{receiptTxn.id}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Operator</span><span>{receiptTxn.operator}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Customer No.</span><span className="font-mono">{receiptTxn.number}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Amount Paid</span><span className="font-bold">₹{receiptTxn.amount}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Status</span><span className="font-bold text-emerald-600">{receiptTxn.status}</span></div>
+            </div>
+            <div className="mt-5 flex gap-2">
+              <button onClick={() => window.print()} className="flex-1 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold">Print Receipt</button>
+              <button onClick={() => setReceiptTxn(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-semibold">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

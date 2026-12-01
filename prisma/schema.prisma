@@ -1,0 +1,239 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  MASTER_DISTRIBUTOR
+  DISTRIBUTOR
+  RETAILER
+}
+
+enum KycStatus {
+  PENDING
+  SUBMITTED
+  VERIFIED
+  REJECTED
+}
+
+enum ServiceCategory {
+  MOBILE_PREPAID
+  MOBILE_POSTPAID
+  DTH
+  ELECTRICITY
+  FASTAG
+  EDUCATION_FEES
+  CREDIT_CARD
+  BBPS_OTHER
+  PAYOUT_SETTLEMENT
+}
+
+enum TxnStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum LedgerType {
+  CREDIT
+  DEBIT
+}
+
+enum FundRequestMode {
+  RAZORPAY_PG
+  UPI_QR
+  BANK_UTR_MANUAL
+  PARENT_TRANSFER
+}
+
+enum FundRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model User {
+  id            String     @id @default(cuid())
+  userCode      String     @unique
+  fullName      String
+  shopName      String?
+  email         String     @unique
+  phone         String     @unique
+  passwordHash  String
+  tpinHash      String?
+  role          Role       @default(RETAILER)
+  kycStatus     KycStatus  @default(PENDING)
+  panNumber     String?
+  aadhaarLast4  String?
+  isActive      Boolean    @default(true)
+
+  parentId      String?
+  parent        User?      @relation("UserHierarchy", fields: [parentId], references: [id])
+  downline      User[]     @relation("UserHierarchy")
+
+  slabId        String?
+  slab          CommissionSlab? @relation(fields: [slabId], references: [id])
+
+  wallet        Wallet?
+  ledgers       WalletLedger[]
+  transactions  Transaction[]
+  fundRequests  FundRequest[]
+  tickets       ComplaintTicket[]
+
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([parentId])
+  @@index([role])
+}
+
+model Wallet {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mainBalance       Decimal  @default(0.00) @db.Decimal(14, 2)
+  settlementBalance Decimal  @default(0.00) @db.Decimal(14, 2)
+  lienBalance       Decimal  @default(0.00) @db.Decimal(14, 2)
+  updatedAt         DateTime @updatedAt
+}
+
+model WalletLedger {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id])
+  type           LedgerType
+  amount         Decimal    @db.Decimal(14, 2)
+  openingBalance Decimal    @db.Decimal(14, 2)
+  closingBalance Decimal    @db.Decimal(14, 2)
+  referenceId    String?
+  remark         String
+  createdAt      DateTime   @default(now())
+
+  @@index([userId, createdAt])
+  @@index([referenceId])
+}
+
+model Operator {
+  id               String          @id @default(cuid())
+  name             String
+  code             String          @unique
+  category         ServiceCategory
+  activeProvider   String
+  providerOpCode   String
+  minAmount        Decimal         @default(10.00) @db.Decimal(10, 2)
+  maxAmount        Decimal         @default(50000.00) @db.Decimal(10, 2)
+  isActive         Boolean         @default(true)
+
+  slabRules        SlabRule[]
+  transactions     Transaction[]
+}
+
+model CommissionSlab {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  isDefault   Boolean    @default(false)
+  users       User[]
+  rules       SlabRule[]
+  createdAt   DateTime   @default(now())
+}
+
+model SlabRule {
+  id            String         @id @default(cuid())
+  slabId        String
+  slab          CommissionSlab @relation(fields: [slabId], references: [id], onDelete: Cascade)
+  operatorId    String
+  operator      Operator       @relation(fields: [operatorId], references: [id])
+  role          Role
+  isPercentage  Boolean        @default(true)
+  commission    Decimal        @default(0.00) @db.Decimal(6, 2)
+  surcharge     Decimal        @default(0.00) @db.Decimal(6, 2)
+  tdsPercent    Decimal        @default(5.00) @db.Decimal(5, 2)
+
+  @@unique([slabId, operatorId, role])
+}
+
+model Transaction {
+  id             String          @id @default(cuid())
+  orderId        String          @unique
+  userId         String
+  user           User            @relation(fields: [userId], references: [id])
+  operatorId     String
+  operator       Operator        @relation(fields: [operatorId], references: [id])
+  category       ServiceCategory
+  customerNumber String
+  amount         Decimal         @db.Decimal(14, 2)
+  commission     Decimal         @default(0.00) @db.Decimal(10, 2)
+  surcharge      Decimal         @default(0.00) @db.Decimal(10, 2)
+  tds            Decimal         @default(0.00) @db.Decimal(10, 2)
+  netDebit       Decimal         @db.Decimal(14, 2)
+  status         TxnStatus       @default(PENDING)
+
+  providerName   String
+  providerTxnId  String?
+  operatorRefId  String?
+  rawResponse    Json?
+
+  tickets        ComplaintTicket[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([customerNumber])
+}
+
+model FundRequest {
+  id          String            @id @default(cuid())
+  userId      String
+  user        User              @relation(fields: [userId], references: [id])
+  amount      Decimal           @db.Decimal(14, 2)
+  mode        FundRequestMode
+  utrNumber   String?           @unique
+  pgOrderId   String?           @unique
+  proofUrl    String?
+  status      FundRequestStatus @default(PENDING)
+  approvedBy  String?
+  remark      String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([userId, status])
+}
+
+model ComplaintTicket {
+  id            String       @id @default(cuid())
+  ticketNo      String       @unique
+  userId        String
+  user          User         @relation(fields: [userId], references: [id])
+  transactionId String?
+  transaction   Transaction? @relation(fields: [transactionId], references: [id])
+  subject       String
+  description   String
+  status        TicketStatus @default(OPEN)
+  adminReply    String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model Notice {
+  id          String   @id @default(cuid())
+  title       String
+  message     String
+  isImportant Boolean  @default(false)
+  targetRole  Role?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
