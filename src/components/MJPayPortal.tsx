@@ -190,6 +190,13 @@ export default function MJPayPortal() {
 
   // Database + Wallet States
   const [dbUserId, setDbUserId] = useState<string>('');
+  const [liveProfile, setLiveProfile] = useState<{
+    name: string;
+    code: string;
+    label: string;
+    phone: string;
+    email: string;
+  } | null>(null);
   const [mainBalance, setMainBalance] = useState(24850.5);
   const [settlementBalance, setSettlementBalance] = useState(6420.0);
   const [sessionSecs, setSessionSecs] = useState(14 * 60 + 57);
@@ -297,10 +304,22 @@ export default function MJPayPortal() {
     setRefreshingWallet(true);
     try {
       const res = await fetch('/api/dashboard');
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         if (data.user) {
           setDbUserId(data.user.id);
+          if (data.user.role) setRole(data.user.role as RoleKey);
+          setLiveProfile({
+            name: data.user.fullName || 'MJ Pay Partner',
+            code: data.user.userCode || 'USER',
+            label: String(data.user.role || 'RETAILER').replace('_', ' '),
+            phone: data.user.phone || '—',
+            email: data.user.email || '—',
+          });
           if (data.user.wallet) {
             setMainBalance(Number(data.user.wallet.mainBalance));
             setSettlementBalance(Number(data.user.wallet.settlementBalance));
@@ -309,7 +328,12 @@ export default function MJPayPortal() {
             setTxns(
               data.user.transactions.map((t: any) => ({
                 id: t.orderId,
-                date: new Date(t.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+                date: new Date(t.createdAt).toLocaleString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
                 service: t.category,
                 operator: t.operator?.name || t.category,
                 number: t.customerNumber,
@@ -324,7 +348,12 @@ export default function MJPayPortal() {
             setLedger(
               data.user.ledgers.map((l: any) => ({
                 id: l.id.slice(-6).toUpperCase(),
-                time: new Date(l.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+                time: new Date(l.createdAt).toLocaleString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
                 type: l.type,
                 amount: Number(l.amount),
                 opening: Number(l.openingBalance),
@@ -693,7 +722,7 @@ export default function MJPayPortal() {
     PROFILE: 'My Profile & KYC',
   };
 
-  const handlePasswordChange = (e: React.FormEvent) => {
+  const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPwd.length < 12) {
       showToast('Password must be at least 12 characters long', 'error');
@@ -707,14 +736,29 @@ export default function MJPayPortal() {
       showToast('New Password and Confirm Password do not match', 'error');
       return;
     }
-    setCurrentPwd('');
-    setNewPwd('');
-    setConfirmPwd('');
-    setPwdModalOpen(false);
-    showToast('Password updated successfully! Confirmation sent via Brevo.');
+
+    try {
+      const res = await fetch('/api/user/security', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'PASSWORD', currentValue: currentPwd, newValue: newPwd }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to update password', 'error');
+        return;
+      }
+      setCurrentPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+      setPwdModalOpen(false);
+      showToast('Password updated in database successfully!');
+    } catch {
+      showToast('Network error updating password', 'error');
+    }
   };
 
-  const handleTpinChange = (e: React.FormEvent) => {
+  const handleTpinChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newTpin.length !== 4 || !/^\d{4}$/.test(newTpin)) {
       showToast('T-PIN must be exactly 4 digits', 'error');
@@ -724,11 +768,26 @@ export default function MJPayPortal() {
       showToast('New T-PIN and Confirm T-PIN do not match', 'error');
       return;
     }
-    setOldTpin('');
-    setNewTpin('');
-    setConfirmNewTpin('');
-    setPwdModalOpen(false);
-    showToast('4-Digit T-PIN updated successfully!');
+
+    try {
+      const res = await fetch('/api/user/security', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'TPIN', currentValue: oldTpin, newValue: newTpin }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to update T-PIN', 'error');
+        return;
+      }
+      setOldTpin('');
+      setNewTpin('');
+      setConfirmNewTpin('');
+      setPwdModalOpen(false);
+      showToast('4-Digit T-PIN updated in database successfully!');
+    } catch {
+      showToast('Network error updating T-PIN', 'error');
+    }
   };
 
   const cardBg = dark
@@ -738,7 +797,7 @@ export default function MJPayPortal() {
     ? 'bg-slate-950/70 border-white/10 text-white placeholder:text-slate-500'
     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400';
   const filteredOps = operators.filter((o) => o.category === serviceTab);
-  const activeProfile = ROLE_PROFILES[role];
+  const activeProfile = liveProfile || ROLE_PROFILES[role];
   const currentSlide = PROMO_SLIDES[slideIdx];
 
   return (
@@ -832,17 +891,9 @@ export default function MJPayPortal() {
               </span>
             </div>
 
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as RoleKey)}
-              className={`text-xs rounded-lg px-2.5 py-1.5 border font-medium ${inputBg}`}
-              title="Switch Tier View"
-            >
-              <option value="RETAILER">Retailer (POS01955)</option>
-              <option value="DISTRIBUTOR">Distributor (DST00412)</option>
-              <option value="MASTER_DISTRIBUTOR">Master Dist (MD00089)</option>
-              <option value="SUPER_ADMIN">Super Admin (ADM001)</option>
-            </select>
+            <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-400 border border-sky-500/30 text-xs font-semibold">
+              {activeProfile.label} ({activeProfile.code})
+            </span>
           </div>
 
           {/* Right: Multi-Wallet Dropdown + Theme Toggle + Rich Profile Dropdown */}
