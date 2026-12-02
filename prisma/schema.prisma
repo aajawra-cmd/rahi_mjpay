@@ -66,6 +66,7 @@ enum TicketStatus {
 }
 
 model User {
+  kycDocument   KycDocument?
   id            String     @id @default(cuid())
   userCode      String     @unique
   fullName      String
@@ -236,4 +237,22 @@ model Notice {
   targetRole  Role?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
+}
+
+model KycDocument {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  panNumber       String
+  aadhaarNumber   String
+  shopName        String
+  shopAddress     String
+  panImage        String   @db.Text
+  aadhaarFront    String   @db.Text
+  aadhaarBack     String   @db.Text
+  shopPhoto       String?  @db.Text
+  status          String   @default("SUBMITTED") // SUBMITTED | VERIFIED | REJECTED
+  rejectionReason String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 }
