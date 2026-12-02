@@ -99,6 +99,10 @@ model User {
 
   @@index([parentId])
   @@index([role])
+  mustChangePassword Boolean   @default(false)
+  passwordExpiresAt  DateTime?
+  isLocked           Boolean   @default(false)
+  lockReason         String?
 }
 
 model Wallet {

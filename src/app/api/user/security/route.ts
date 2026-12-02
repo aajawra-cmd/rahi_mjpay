@@ -32,7 +32,13 @@ export async function PATCH(req: Request) {
       const newHash = await bcrypt.hash(newValue, 12);
       await prisma.user.update({
         where: { id: user.id },
-        data: { passwordHash: newHash },
+        data: {
+          passwordHash: newHash,
+          mustChangePassword: false,
+          passwordExpiresAt: null,
+          isLocked: false,
+          lockReason: null,
+        },
       });
       return NextResponse.json({ success: true, message: 'Password updated successfully' });
     }
