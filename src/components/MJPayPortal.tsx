@@ -247,13 +247,26 @@ export default function MJPayPortal() {
   const [processingReqId, setProcessingReqId] = useState<string | null>(null);
 
   // Network Partners
-  const [partners, setPartners] = useState([
-    { code: 'RET5011', name: 'Universal Point', role: 'RETAILER', city: 'Ahmedabad', balance: 4120.0 },
-    { code: 'RET5012', name: 'Danilimda Digital Seva', role: 'RETAILER', city: 'Ahmedabad', balance: 8950.5 },
-    { code: 'DST00412', name: 'Raj Alagiya', role: 'DISTRIBUTOR', city: 'Surat', balance: 31400.0 },
-  ]);
+  const [partners, setPartners] = useState<
+    Array<{ id?: string; code: string; name: string; role: string; city?: string; phone?: string; balance: number }>
+  >([]);
   const [newPartnerName, setNewPartnerName] = useState('');
+  const [newPartnerPhone, setNewPartnerPhone] = useState('');
+  const [newPartnerEmail, setNewPartnerEmail] = useState('');
   const [newPartnerRole, setNewPartnerRole] = useState('RETAILER');
+  const [transferAmt, setTransferAmt] = useState('1000');
+
+  const loadPartners = async () => {
+    try {
+      const res = await fetch('/api/network/partners');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.partners)) setPartners(data.partners);
+      }
+    } catch {
+      // ignore for retailer role
+    }
+  };
 
   // Transactions & Passbook
   const [txns, setTxns] = useState<TxnRow[]>([
@@ -400,6 +413,7 @@ export default function MJPayPortal() {
   useEffect(() => {
     loadDashboardData();
     loadFundRequests();
+    loadPartners();
   }, []);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -1619,53 +1633,127 @@ export default function MJPayPortal() {
 
           {nav === 'NETWORK' && (
             <div className="space-y-6">
-              <div className={`rounded-2xl border p-6 flex flex-wrap gap-3 items-end ${cardBg}`}>
-                <div className="flex-1 min-w-[200px]">
-                  <label className="text-xs text-slate-400 block mb-1">Onboard New Partner Name</label>
-                  <input value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} placeholder="Shop / Agent Name" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
-                </div>
-                <select value={newPartnerRole} onChange={(e) => setNewPartnerRole(e.target.value)} className={`rounded-xl border px-3 py-2 text-sm ${inputBg}`}>
-                  <option value="RETAILER">Retailer</option>
-                  <option value="DISTRIBUTOR">Distributor</option>
-                </select>
-                <button
-                  onClick={() => {
-                    if (!newPartnerName.trim()) return;
-                    setPartners((p) => [{ code: `USR${Math.floor(1000 + Math.random() * 9000)}`, name: newPartnerName, role: newPartnerRole, city: 'Ahmedabad', balance: 0 }, ...p]);
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newPartnerName.trim() || !newPartnerPhone.trim() || !newPartnerEmail.trim()) {
+                    showToast('Name, Phone & Email required', 'error');
+                    return;
+                  }
+                  try {
+                    const res = await fetch('/api/network/partners', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        fullName: newPartnerName,
+                        phone: newPartnerPhone,
+                        email: newPartnerEmail,
+                        role: newPartnerRole,
+                      }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                      showToast(data.error || 'Failed to create partner', 'error');
+                      return;
+                    }
                     setNewPartnerName('');
-                    showToast('New partner onboarded successfully!');
-                  }}
-                  className="px-4 py-2 rounded-xl bg-sky-500 text-white text-sm font-semibold flex items-center gap-1"
-                >
+                    setNewPartnerPhone('');
+                    setNewPartnerEmail('');
+                    showToast(
+                      `Created ${data.partner.code}! Default Pass: MjPay@123456 | T-PIN: 1234`
+                    );
+                    await loadPartners();
+                  } catch {
+                    showToast('Network error creating partner', 'error');
+                  }
+                }}
+                className={`rounded-2xl border p-6 grid grid-cols-1 md:grid-cols-5 gap-3 items-end ${cardBg}`}
+              >
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Partner / Shop Name *</label>
+                  <input required value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} placeholder="Universal Point" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Mobile No. *</label>
+                  <input required value={newPartnerPhone} onChange={(e) => setNewPartnerPhone(e.target.value)} placeholder="98250XXXXX" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Email (for OTP) *</label>
+                  <input required type="email" value={newPartnerEmail} onChange={(e) => setNewPartnerEmail(e.target.value)} placeholder="agent@gmail.com" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Role</label>
+                  <select value={newPartnerRole} onChange={(e) => setNewPartnerRole(e.target.value)} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}>
+                    <option value="RETAILER">Retailer</option>
+                    <option value="DISTRIBUTOR">Distributor</option>
+                    {role === 'SUPER_ADMIN' && <option value="MASTER_DISTRIBUTOR">Master Distributor</option>}
+                  </select>
+                </div>
+                <button type="submit" className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold flex items-center justify-center gap-1">
                   <Plus className="w-4 h-4" /> Create Partner
                 </button>
-              </div>
+              </form>
 
               <div className={`rounded-2xl border p-6 ${cardBg}`}>
-                <h3 className="font-bold mb-4">Downline Network</h3>
-                <div className="space-y-3">
-                  {partners.map((p) => (
-                    <div key={p.code} className="flex items-center justify-between p-3 rounded-xl border border-white/10">
-                      <div>
-                        <div className="font-semibold text-sm">{p.name} <span className="text-xs text-sky-400 font-mono">({p.code})</span></div>
-                        <div className="text-xs text-slate-400">{p.role} • {p.city}</div>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <span className="font-mono font-bold text-sm">₹{p.balance.toFixed(2)}</span>
-                        <button
-                          onClick={() => {
-                            setPartners((prev) => prev.map((x) => (x.code === p.code ? { ...x, balance: x.balance + 1000 } : x)));
-                            setMainBalance((b) => +(b - 1000).toFixed(2));
-                            showToast(`Transferred ₹1,000 to ${p.name}`);
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-semibold"
-                        >
-                          + Send ₹1,000
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <h3 className="font-bold">Downline Network ({partners.length})</h3>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-slate-400">Transfer Amount (₹):</span>
+                    <input
+                      type="number"
+                      value={transferAmt}
+                      onChange={(e) => setTransferAmt(e.target.value)}
+                      className={`w-28 rounded-lg border px-2.5 py-1.5 font-mono text-xs ${inputBg}`}
+                    />
+                  </div>
                 </div>
+                {partners.length === 0 ? (
+                  <p className="text-xs text-slate-400">No partners onboarded yet. Create your first Retailer above!</p>
+                ) : (
+                  <div className="space-y-3">
+                    {partners.map((p) => (
+                      <div key={p.id || p.code} className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-white/10">
+                        <div>
+                          <div className="font-semibold text-sm">
+                            {p.name} <span className="text-xs text-sky-400 font-mono">({p.code})</span>
+                          </div>
+                          <div className="text-xs text-slate-400">{p.role} • {p.phone || p.city || 'Active'}</div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="font-mono font-bold text-sm">₹{p.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                          <button
+                            onClick={async () => {
+                              const amt = parseFloat(transferAmt);
+                              if (!p.id || isNaN(amt) || amt <= 0) {
+                                showToast('Enter valid transfer amount', 'error');
+                                return;
+                              }
+                              try {
+                                const res = await fetch('/api/network/transfer', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ targetUserId: p.id, amount: amt }),
+                                });
+                                const data = await res.json();
+                                if (!res.ok) {
+                                  showToast(data.error || 'Transfer failed', 'error');
+                                  return;
+                                }
+                                showToast(`Sent ₹${amt} to ${p.name} (Ref: ${data.refId})`);
+                                await Promise.all([loadPartners(), loadDashboardData()]);
+                              } catch {
+                                showToast('Network error transferring funds', 'error');
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-semibold"
+                          >
+                            + Send ₹{transferAmt || 0}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
