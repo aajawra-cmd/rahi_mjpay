@@ -21,6 +21,8 @@ export async function GET() {
         role: true,
         kycStatus: true,
         wallet: true,
+        mustChangePassword: true,
+        passwordExpiresAt: true,
         transactions: {
           take: 15,
           orderBy: { createdAt: 'desc' },

@@ -19,6 +19,38 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid credentials or inactive account' }, { status: 401 });
     }
 
+    // 3-Day Temporary Password Auto-Lock Check
+    const isTempExpired =
+      user.mustChangePassword &&
+      user.passwordExpiresAt &&
+      new Date() > new Date(user.passwordExpiresAt);
+
+    if (user.isLocked || isTempExpired) {
+      if (isTempExpired && !user.isLocked) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            isLocked: true,
+            lockReason: 'Temporary password not changed within 3 days',
+          },
+        });
+      }
+
+      const uplineContact =
+        user.role === 'RETAILER'
+          ? 'your Distributor'
+          : user.role === 'DISTRIBUTOR'
+          ? 'your Master Distributor'
+          : 'Super Admin';
+
+      return NextResponse.json(
+        {
+          error: `Account locked: Temporary password was not changed within 3 days. Please contact ${uplineContact} to reset your password.`,
+        },
+        { status: 403 }
+      );
+    }
+
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
       await sendTelegramAlert(

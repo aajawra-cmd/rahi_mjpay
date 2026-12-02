@@ -197,6 +197,12 @@ export default function MJPayPortal() {
     phone: string;
     email: string;
   } | null>(null);
+
+  const [pwdAlert, setPwdAlert] = useState<{ mustChange: boolean; expiresAt: string | null }>({
+    mustChange: false,
+    expiresAt: null,
+  });
+
   const [mainBalance, setMainBalance] = useState(24850.5);
   const [settlementBalance, setSettlementBalance] = useState(6420.0);
   const [sessionSecs, setSessionSecs] = useState(14 * 60 + 57);
@@ -248,13 +254,26 @@ export default function MJPayPortal() {
 
   // Network Partners
   const [partners, setPartners] = useState<
-    Array<{ id?: string; code: string; name: string; role: string; city?: string; phone?: string; balance: number }>
+    Array<{
+      id?: string;
+      code: string;
+      name: string;
+      role: string;
+      city?: string;
+      phone?: string;
+      email?: string;
+      balance: number;
+      isLocked?: boolean;
+      mustChangePassword?: boolean;
+      passwordExpiresAt?: string | null;
+    }>
   >([]);
   const [newPartnerName, setNewPartnerName] = useState('');
   const [newPartnerPhone, setNewPartnerPhone] = useState('');
   const [newPartnerEmail, setNewPartnerEmail] = useState('');
   const [newPartnerRole, setNewPartnerRole] = useState('RETAILER');
   const [transferAmt, setTransferAmt] = useState('1000');
+  const [resettingId, setResettingId] = useState<string | null>(null);
 
   const loadPartners = async () => {
     try {
@@ -332,6 +351,10 @@ export default function MJPayPortal() {
             label: String(data.user.role || 'RETAILER').replace('_', ' '),
             phone: data.user.phone || '—',
             email: data.user.email || '—',
+          });
+          setPwdAlert({
+            mustChange: Boolean(data.user.mustChangePassword),
+            expiresAt: data.user.passwordExpiresAt || null,
           });
           if (data.user.wallet) {
             setMainBalance(Number(data.user.wallet.mainBalance));
@@ -766,6 +789,7 @@ export default function MJPayPortal() {
       setNewPwd('');
       setConfirmPwd('');
       setPwdModalOpen(false);
+      setPwdAlert({ mustChange: false, expiresAt: null });
       showToast('Password updated in database successfully!');
     } catch {
       showToast('Network error updating password', 'error');
@@ -1074,6 +1098,31 @@ export default function MJPayPortal() {
             </div>
           )}
           {/* ==================== HYBRID HOME PAGE (V3) ==================== */}
+          {pwdAlert.mustChange && (
+            <div className="mb-6 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-sm">
+                <span className="font-bold text-amber-400">Action Required:</span>{' '}
+                <span className="text-slate-200">
+                  You are using a temporary password. Change it within{' '}
+                  <strong className="text-amber-300">
+                    {pwdAlert.expiresAt
+                      ? `${Math.max(
+                          1,
+                          Math.ceil((new Date(pwdAlert.expiresAt).getTime() - Date.now()) / (1000 * 60 * 60))
+                        )} hours`
+                      : '72 hours'}
+                  </strong>{' '}
+                  or your account will automatically lock.
+                </span>
+              </div>
+              <button
+                onClick={() => setPwdModalOpen(true)}
+                className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+              >
+                Change Password Now
+              </button>
+            </div>
+          )}
           {nav === 'HOME' && (
             <>
               {/* Top Row: Quick Service Tiles (DigiSeva Style) */}
@@ -1660,38 +1709,47 @@ export default function MJPayPortal() {
                     setNewPartnerPhone('');
                     setNewPartnerEmail('');
                     showToast(
-                      `Created ${data.partner.code}! Default Pass: MjPay@123456 | T-PIN: 1234`
+                      data.emailSent
+                        ? `Partner ${data.partner.code} created! Unique temporary Password & T-PIN emailed (valid 3 days).`
+                        : `Partner ${data.partner.code} created! Check server logs for temp credentials.`
                     );
                     await loadPartners();
                   } catch {
                     showToast('Network error creating partner', 'error');
                   }
                 }}
-                className={`rounded-2xl border p-6 grid grid-cols-1 md:grid-cols-5 gap-3 items-end ${cardBg}`}
+                className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}
               >
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Partner / Shop Name *</label>
-                  <input required value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} placeholder="Universal Point" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Partner / Shop Name *</label>
+                    <input required value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} placeholder="Universal Point" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Mobile No. *</label>
+                    <input required value={newPartnerPhone} onChange={(e) => setNewPartnerPhone(e.target.value)} placeholder="98250XXXXX" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Email (for Credentials & OTP) *</label>
+                    <input required type="email" value={newPartnerEmail} onChange={(e) => setNewPartnerEmail(e.target.value)} placeholder="agent@gmail.com" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Role</label>
+                    <select value={newPartnerRole} onChange={(e) => setNewPartnerRole(e.target.value)} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}>
+                      <option value="RETAILER">Retailer</option>
+                      {(role === 'MASTER_DISTRIBUTOR' || role === 'SUPER_ADMIN') && (
+                        <option value="DISTRIBUTOR">Distributor</option>
+                      )}
+                      {role === 'SUPER_ADMIN' && <option value="MASTER_DISTRIBUTOR">Master Distributor</option>}
+                    </select>
+                  </div>
+                  <button type="submit" className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold flex items-center justify-center gap-1">
+                    <Plus className="w-4 h-4" /> Create Partner
+                  </button>
                 </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Mobile No. *</label>
-                  <input required value={newPartnerPhone} onChange={(e) => setNewPartnerPhone(e.target.value)} placeholder="98250XXXXX" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Email (for OTP) *</label>
-                  <input required type="email" value={newPartnerEmail} onChange={(e) => setNewPartnerEmail(e.target.value)} placeholder="agent@gmail.com" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Role</label>
-                  <select value={newPartnerRole} onChange={(e) => setNewPartnerRole(e.target.value)} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}>
-                    <option value="RETAILER">Retailer</option>
-                    <option value="DISTRIBUTOR">Distributor</option>
-                    {role === 'SUPER_ADMIN' && <option value="MASTER_DISTRIBUTOR">Master Distributor</option>}
-                  </select>
-                </div>
-                <button type="submit" className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold flex items-center justify-center gap-1">
-                  <Plus className="w-4 h-4" /> Create Partner
-                </button>
+                <p className="text-xs text-slate-400">
+                  Security Policy: A unique 12-character temporary password & 4-digit T-PIN will be auto-generated and emailed to the partner. Account auto-locks if not changed within 3 days.
+                </p>
               </form>
 
               <div className={`rounded-2xl border p-6 ${cardBg}`}>
@@ -1708,19 +1766,76 @@ export default function MJPayPortal() {
                   </div>
                 </div>
                 {partners.length === 0 ? (
-                  <p className="text-xs text-slate-400">No partners onboarded yet. Create your first Retailer above!</p>
+                  <p className="text-xs text-slate-400">No partners onboarded yet. Create your first partner above!</p>
                 ) : (
                   <div className="space-y-3">
                     {partners.map((p) => (
-                      <div key={p.id || p.code} className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-white/10">
+                      <div key={p.id || p.code} className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border border-white/10">
                         <div>
-                          <div className="font-semibold text-sm">
-                            {p.name} <span className="text-xs text-sky-400 font-mono">({p.code})</span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-sm">{p.name}</span>
+                            <span className="text-xs text-sky-400 font-mono">({p.code})</span>
+                            {p.isLocked ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                                LOCKED (EXPIRED)
+                              </span>
+                            ) : p.mustChangePassword ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                                TEMP PASS (3D LIMIT)
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                ACTIVE
+                              </span>
+                            )}
                           </div>
-                          <div className="text-xs text-slate-400">{p.role} • {p.phone || p.city || 'Active'}</div>
+                          <div className="text-xs text-slate-400 mt-0.5">
+                            {p.role.replace('_', ' ')} • {p.phone || '—'} • {p.email || ''}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-4">
-                          <span className="font-mono font-bold text-sm">₹{p.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="font-mono font-bold text-sm mr-2">
+                            ₹{p.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </span>
+
+                          <button
+                            disabled={resettingId === p.id}
+                            onClick={async () => {
+                              if (!p.id) return;
+                              setResettingId(p.id);
+                              try {
+                                const res = await fetch('/api/network/reset-password', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ targetUserId: p.id }),
+                                });
+                                const data = await res.json();
+                                if (!res.ok) {
+                                  showToast(data.error || 'Reset failed', 'error');
+                                  return;
+                                }
+                                showToast(data.message || `Password reset & unlocked for ${p.code}`);
+                                await loadPartners();
+                              } catch {
+                                showToast('Network error resetting password', 'error');
+                              } finally {
+                                setResettingId(null);
+                              }
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                              p.isLocked
+                                ? 'bg-rose-500 hover:bg-rose-400 text-white border-rose-400'
+                                : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border-amber-500/30'
+                            }`}
+                          >
+                            {resettingId === p.id
+                              ? 'Resetting...'
+                              : p.isLocked
+                              ? 'Unlock & Reset Pass'
+                              : 'Reset Password'}
+                          </button>
+
                           <button
                             onClick={async () => {
                               const amt = parseFloat(transferAmt);
