@@ -1,13 +1,29 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getSessionUser } from '@/lib/session';
+
+export const dynamic = 'force-dynamic';
 
 export async function PATCH(req: Request) {
-  const { operatorId, activeProvider, providerOpCode, isActive } = await req.json();
+  try {
+    const session = getSessionUser();
+    if (!session || session.role !== 'SUPER_ADMIN') {
+      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
+    }
 
-  const updated = await prisma.operator.update({
-    where: { id: operatorId },
-    data: { activeProvider, providerOpCode, isActive },
-  });
+    const { operatorCode, activeProvider } = await req.json();
+    if (!operatorCode || !['PAYSPRINT', 'CYRUS', 'INSTANTPAY'].includes(activeProvider)) {
+      return NextResponse.json({ error: 'Invalid operator or provider' }, { status: 400 });
+    }
 
-  return NextResponse.json({ success: true, operator: updated });
+    const updated = await prisma.operator.update({
+      where: { code: operatorCode },
+      data: { activeProvider },
+    });
+
+    return NextResponse.json({ success: true, operator: updated });
+  } catch (err) {
+    console.error('Provider switch error:', err);
+    return NextResponse.json({ error: 'Failed to switch provider' }, { status: 500 });
+  }
 }
