@@ -300,6 +300,11 @@ export default function MJPayPortal() {
     aadhaarFront: '',
     aadhaarBack: '',
     shopPhoto: '',
+    accountHolderName: '',
+    bankName: '',
+    accountNumber: '',
+    ifscCode: '',
+    cancelledCheque: '',
   });
   const [adminKycQueue, setAdminKycQueue] = useState<any[]>([]);
   const [previewImg, setPreviewImg] = useState<{ title: string; src: string } | null>(null);
@@ -328,7 +333,7 @@ export default function MJPayPortal() {
     });
 
   const handleKycFile = async (
-    field: 'panImage' | 'aadhaarFront' | 'aadhaarBack' | 'shopPhoto',
+    field: 'panImage' | 'aadhaarFront' | 'aadhaarBack' | 'shopPhoto' | 'cancelledCheque',
     file?: File
   ) => {
     if (!file) return;
@@ -357,6 +362,11 @@ export default function MJPayPortal() {
             aadhaarFront: data.kyc.aadhaarFront || '',
             aadhaarBack: data.kyc.aadhaarBack || '',
             shopPhoto: data.kyc.shopPhoto || '',
+            accountHolderName: data.kyc.accountHolderName || '',
+            bankName: data.kyc.bankName || '',
+            accountNumber: data.kyc.accountNumber || '',
+            ifscCode: data.kyc.ifscCode || '',
+            cancelledCheque: data.kyc.cancelledCheque || '',
           });
         }
       }
@@ -1017,7 +1027,7 @@ export default function MJPayPortal() {
                 <strong className={dark ? 'text-slate-200' : 'text-slate-800'}>Helpdesk:</strong> 8071511507
               </span>
               <span className="flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-sky-400" /> support@mjpay.in
+                <Mail className="w-3.5 h-3.5 text-sky-400" /> support@mjpay.store
               </span>
             </div>
 
@@ -1387,7 +1397,7 @@ export default function MJPayPortal() {
                       { label: 'Help Desk', value: '8071511507', icon: Headphones, badge: 'bg-indigo-500/15 text-indigo-400' },
                       { label: 'Onboarding Query', value: '9211332686', icon: UserPlus, badge: 'bg-rose-500/15 text-rose-400' },
                       { label: 'Technical Support', value: '8796633642', icon: Wrench, badge: 'bg-amber-500/15 text-amber-400' },
-                      { label: 'Email Support', value: 'support@mjpay.in', icon: Mail, badge: 'bg-violet-500/15 text-violet-400' },
+                      { label: 'Email Support', value: 'support@mjpay.store', icon: Mail, badge: 'bg-violet-500/15 text-violet-400' },
                     ].map((row) => {
                       const Icon = row.icon;
                       return (
@@ -2172,6 +2182,13 @@ export default function MJPayPortal() {
                           <div className="text-xs text-slate-400">
                             Shop: {item.shopName} — {item.shopAddress}
                           </div>
+                          {item.accountNumber && (
+                            <div className="text-xs text-emerald-300/90">
+                              Bank: <strong>{item.bankName}</strong> ({item.accountHolderName}) • A/C:{' '}
+                              <span className="font-mono font-semibold">{item.accountNumber}</span> • IFSC:{' '}
+                              <span className="font-mono font-semibold">{item.ifscCode}</span>
+                            </div>
+                          )}
                           <div className="flex flex-wrap gap-2 pt-1.5">
                             <button
                               type="button"
@@ -2207,6 +2224,20 @@ export default function MJPayPortal() {
                                 className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-sky-300 border border-white/10"
                               >
                                 View Shop
+                              </button>
+                            )}
+                            {item.cancelledCheque && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewImg({
+                                    title: `${item.user?.userCode} — Cancelled Cheque / Passbook`,
+                                    src: item.cancelledCheque,
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-xs text-emerald-300 border border-emerald-500/30"
+                              >
+                                View Cheque / Passbook
                               </button>
                             )}
                           </div>
@@ -2833,12 +2864,69 @@ export default function MJPayPortal() {
                 </div>
               </div>
 
+              {/* Bank Account Details (For AEPS & Payout Settlement) */}
+              <div className="pt-2 border-t border-white/10 space-y-3">
+                <div className="text-xs font-bold text-sky-400 uppercase tracking-wider">
+                  Settlement Bank Account Details
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Account Holder Name *</label>
+                    <input
+                      required
+                      value={kycForm.accountHolderName}
+                      onChange={(e) => setKycForm({ ...kycForm, accountHolderName: e.target.value })}
+                      placeholder="As per Bank Passbook"
+                      className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Bank Name *</label>
+                    <input
+                      required
+                      value={kycForm.bankName}
+                      onChange={(e) => setKycForm({ ...kycForm, bankName: e.target.value })}
+                      placeholder="e.g. HDFC Bank / State Bank of India"
+                      className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Bank Account Number *</label>
+                    <input
+                      required
+                      maxLength={18}
+                      inputMode="numeric"
+                      value={kycForm.accountNumber}
+                      onChange={(e) =>
+                        setKycForm({ ...kycForm, accountNumber: e.target.value.replace(/\D/g, '').slice(0, 18) })
+                      }
+                      placeholder="Enter Account Number"
+                      className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">IFSC Code *</label>
+                    <input
+                      required
+                      maxLength={11}
+                      value={kycForm.ifscCode}
+                      onChange={(e) =>
+                        setKycForm({ ...kycForm, ifscCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })
+                      }
+                      placeholder="SBIN0001234"
+                      className={`w-full rounded-xl border px-3 py-2 text-sm font-mono uppercase ${inputBg}`}
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {[
                   { key: 'panImage' as const, label: 'PAN Card Photo *' },
                   { key: 'aadhaarFront' as const, label: 'Aadhaar Front Photo *' },
                   { key: 'aadhaarBack' as const, label: 'Aadhaar Back Photo *' },
                   { key: 'shopPhoto' as const, label: 'Shop / Selfie Photo (Optional)' },
+                  { key: 'cancelledCheque' as const, label: 'Cancelled Cheque / Passbook Photo *' },
                 ].map((doc) => (
                   <div key={doc.key} className="p-3 rounded-xl border border-white/10 space-y-2">
                     <label className="text-xs text-slate-300 font-semibold block">{doc.label}</label>

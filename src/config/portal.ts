@@ -3,7 +3,7 @@ export const PORTAL_CONFIG = {
   tagline: 'One Click for Every Pay',
   logoUrl: '/logo.svg',
   supportPhone: '+91-8071511507',
-  supportEmail: 'support@mjpay.in',
+  supportEmail: 'support@mjpay.store',
   sessionTimeoutMins: 15,
   modules: {
     recharge: true,

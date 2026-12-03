@@ -255,6 +255,11 @@ model KycDocument {
   aadhaarFront    String   @db.Text
   aadhaarBack     String   @db.Text
   shopPhoto       String?  @db.Text
+  accountHolderName String?
+  bankName          String?
+  accountNumber     String?
+  ifscCode          String?
+  cancelledCheque   String?  @db.Text
   status          String   @default("SUBMITTED") // SUBMITTED | VERIFIED | REJECTED
   rejectionReason String?
   createdAt       DateTime @default(now())
