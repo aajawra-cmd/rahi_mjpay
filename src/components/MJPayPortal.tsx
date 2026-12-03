@@ -1808,17 +1808,17 @@ export default function MJPayPortal() {
                                 const res = await fetch('/api/network/reset-password', {
                                   method: 'POST',
                                   headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ targetUserId: p.id }),
+                                  body: JSON.stringify({ targetUserId: p.id, resetType: 'BOTH' }),
                                 });
                                 const data = await res.json();
                                 if (!res.ok) {
                                   showToast(data.error || 'Reset failed', 'error');
                                   return;
                                 }
-                                showToast(data.message || `Password reset & unlocked for ${p.code}`);
+                                showToast(data.message || `Password & T-PIN reset for ${p.code}`);
                                 await loadPartners();
                               } catch {
-                                showToast('Network error resetting password', 'error');
+                                showToast('Network error resetting credentials', 'error');
                               } finally {
                                 setResettingId(null);
                               }
@@ -1832,8 +1832,36 @@ export default function MJPayPortal() {
                             {resettingId === p.id
                               ? 'Resetting...'
                               : p.isLocked
-                              ? 'Unlock & Reset Pass'
-                              : 'Reset Password'}
+                              ? 'Unlock & Reset All'
+                              : 'Reset Pass & T-PIN'}
+                          </button>
+
+                          <button
+                            disabled={resettingId === p.id}
+                            onClick={async () => {
+                              if (!p.id) return;
+                              setResettingId(p.id);
+                              try {
+                                const res = await fetch('/api/network/reset-password', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ targetUserId: p.id, resetType: 'TPIN' }),
+                                });
+                                const data = await res.json();
+                                if (!res.ok) {
+                                  showToast(data.error || 'T-PIN reset failed', 'error');
+                                  return;
+                                }
+                                showToast(data.message || `New T-PIN emailed to ${p.code}`);
+                              } catch {
+                                showToast('Network error resetting T-PIN', 'error');
+                              } finally {
+                                setResettingId(null);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold border bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border-purple-500/30 transition"
+                          >
+                            Reset T-PIN
                           </button>
 
                           <button

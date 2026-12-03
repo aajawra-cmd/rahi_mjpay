@@ -40,7 +40,7 @@ export async function sendCredentialsEmail(params: {
   toEmail: string;
   fullName: string;
   userCode: string;
-  tempPassword: string;
+  tempPassword?: string;
   tempTpin?: string;
   isReset?: boolean;
 }) {
@@ -50,31 +50,44 @@ export async function sendCredentialsEmail(params: {
     return false;
   }
 
-  const subject = params.isReset
-    ? `MJ Pay — Temporary Password Reset (${params.userCode})`
-    : `Welcome to MJ Pay — Your Login Credentials (${params.userCode})`;
+  const isTpinOnly = Boolean(params.tempTpin && !params.tempPassword);
+  const subject = !params.isReset
+    ? `Welcome to MJ Pay — Your Login Credentials (${params.userCode})`
+    : isTpinOnly
+    ? `MJ Pay — Temporary 4-Digit T-PIN Reset (${params.userCode})`
+    : `MJ Pay — Password & T-PIN Reset (${params.userCode})`;
 
   const htmlContent = `
     <div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
       <h2 style="color: #0284c7; margin-top: 0;">MJ Pay Security Credentials</h2>
       <p>Hello <strong>${params.fullName}</strong>,</p>
       <p>${
-        params.isReset
-          ? 'Your upline partner has reset your MJ Pay password and unlocked your account.'
-          : 'Your MJ Pay B2B Partner account has been created successfully.'
+        !params.isReset
+          ? 'Your MJ Pay B2B Partner account has been created successfully.'
+          : isTpinOnly
+          ? 'Your upline partner has reset your 4-digit transaction T-PIN.'
+          : 'Your upline partner has reset your MJ Pay credentials and unlocked your account.'
       }</p>
       <div style="background: #f8fafc; padding: 14px; border-radius: 8px; border: 1px solid #cbd5e1; margin: 16px 0;">
         <p style="margin: 4px 0;"><strong>Agent ID:</strong> ${params.userCode}</p>
         <p style="margin: 4px 0;"><strong>Login Email:</strong> ${params.toEmail}</p>
-        <p style="margin: 4px 0;"><strong>Temporary Password:</strong> <code style="font-size: 15px; background: #e0f2fe; padding: 2px 6px; border-radius: 4px;">${params.tempPassword}</code></p>
+        ${
+          params.tempPassword
+            ? `<p style="margin: 4px 0;"><strong>Temporary Password:</strong> <code style="font-size: 15px; background: #e0f2fe; padding: 2px 6px; border-radius: 4px;">${params.tempPassword}</code></p>`
+            : ''
+        }
         ${
           params.tempTpin
-            ? `<p style="margin: 4px 0;"><strong>Temporary 4-Digit T-PIN:</strong> <code>${params.tempTpin}</code></p>`
+            ? `<p style="margin: 4px 0;"><strong>Temporary 4-Digit T-PIN:</strong> <code style="font-size: 15px; background: #fef3c7; padding: 2px 6px; border-radius: 4px; font-weight: bold;">${params.tempTpin}</code></p>`
             : ''
         }
       </div>
       <p style="color: #dc2626; font-weight: bold;">
-        IMPORTANT: You must change this temporary password within 3 days (72 hours), otherwise your account will automatically lock and require an upline reset.
+        ${
+          isTpinOnly
+            ? 'IMPORTANT: Please login to MJ Pay -> Profile Menu -> Change T-PIN and set your own private 4-digit T-PIN immediately.'
+            : 'IMPORTANT: You must change this temporary password (and update your T-PIN) within 3 days (72 hours), otherwise your account will automatically lock and require an upline reset.'
+        }
       </p>
       <p style="font-size: 12px; color: #64748b;">— MJ Pay Security Team</p>
     </div>

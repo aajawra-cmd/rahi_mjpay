@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/session';
 import {
   generateTempPassword,
+  generateTempTpin,
   getThreeDayExpiry,
   sendCredentialsEmail,
 } from '@/lib/password-gen';
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    const { targetUserId } = await req.json();
+    const { targetUserId, resetType = 'BOTH' } = await req.json();
     if (!targetUserId) {
       return NextResponse.json({ error: 'Target partner ID required' }, { status: 400 });
     }
@@ -43,24 +44,32 @@ export async function POST(req: Request) {
 
     if (!isAllowed) {
       return NextResponse.json(
-        { error: 'You are only authorized to reset passwords for your direct downline.' },
+        { error: 'You are only authorized to reset credentials for your direct downline.' },
         { status: 403 }
       );
     }
 
-    const newTempPassword = generateTempPassword(12);
-    const passwordHash = await bcrypt.hash(newTempPassword, 12);
-    const passwordExpiresAt = getThreeDayExpiry();
+    const updateData: Record<string, any> = {};
+    let newTempPassword: string | undefined;
+    let newTempTpin: string | undefined;
+
+    if (resetType === 'PASSWORD' || resetType === 'BOTH') {
+      newTempPassword = generateTempPassword(12);
+      updateData.passwordHash = await bcrypt.hash(newTempPassword, 12);
+      updateData.isLocked = false;
+      updateData.lockReason = null;
+      updateData.mustChangePassword = true;
+      updateData.passwordExpiresAt = getThreeDayExpiry();
+    }
+
+    if (resetType === 'TPIN' || resetType === 'BOTH') {
+      newTempTpin = generateTempTpin();
+      updateData.tpinHash = await bcrypt.hash(newTempTpin, 10);
+    }
 
     await prisma.user.update({
       where: { id: target.id },
-      data: {
-        passwordHash,
-        isLocked: false,
-        lockReason: null,
-        mustChangePassword: true,
-        passwordExpiresAt,
-      },
+      data: updateData,
     });
 
     await sendCredentialsEmail({
@@ -68,15 +77,18 @@ export async function POST(req: Request) {
       fullName: target.fullName,
       userCode: target.userCode,
       tempPassword: newTempPassword,
+      tempTpin: newTempTpin,
       isReset: true,
     });
 
-    return NextResponse.json({
-      success: true,
-      message: `Account unlocked! New unique temporary password emailed to ${target.email} (valid for 3 days).`,
-    });
+    const msg =
+      resetType === 'TPIN'
+        ? `New unique 4-digit T-PIN emailed to ${target.email}`
+        : `Account unlocked! New temporary Password & T-PIN emailed to ${target.email} (valid 3 days).`;
+
+    return NextResponse.json({ success: true, message: msg });
   } catch (err) {
-    console.error('Reset partner password error:', err);
-    return NextResponse.json({ error: 'Failed to reset partner password' }, { status: 500 });
+    console.error('Reset partner credentials error:', err);
+    return NextResponse.json({ error: 'Failed to reset credentials' }, { status: 500 });
   }
 }
