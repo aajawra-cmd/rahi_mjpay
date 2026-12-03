@@ -287,6 +287,96 @@ export default function MJPayPortal() {
     }
   };
 
+  // KYC States (Agent Upload + Admin Review Queue)
+  const [kycModalOpen, setKycModalOpen] = useState(false);
+  const [myKyc, setMyKyc] = useState<any>(null);
+  const [kycSubmitting, setKycSubmitting] = useState(false);
+  const [kycForm, setKycForm] = useState({
+    panNumber: '',
+    aadhaarNumber: '',
+    shopName: '',
+    shopAddress: '',
+    panImage: '',
+    aadhaarFront: '',
+    aadhaarBack: '',
+    shopPhoto: '',
+  });
+  const [adminKycQueue, setAdminKycQueue] = useState<any[]>([]);
+  const [previewImg, setPreviewImg] = useState<{ title: string; src: string } | null>(null);
+
+  const compressImageFile = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 900;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return reject(new Error('Canvas error'));
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.onerror = reject;
+        img.src = String(ev.target?.result || '');
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+  const handleKycFile = async (
+    field: 'panImage' | 'aadhaarFront' | 'aadhaarBack' | 'shopPhoto',
+    file?: File
+  ) => {
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file);
+      setKycForm((prev) => ({ ...prev, [field]: compressed }));
+      showToast('Document attached & compressed!');
+    } catch {
+      showToast('Failed to read image file', 'error');
+    }
+  };
+
+  const loadMyKyc = async () => {
+    try {
+      const res = await fetch('/api/user/kyc');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.kyc) {
+          setMyKyc(data.kyc);
+          setKycForm({
+            panNumber: data.kyc.panNumber || '',
+            aadhaarNumber: data.kyc.aadhaarNumber || '',
+            shopName: data.kyc.shopName || '',
+            shopAddress: data.kyc.shopAddress || '',
+            panImage: data.kyc.panImage || '',
+            aadhaarFront: data.kyc.aadhaarFront || '',
+            aadhaarBack: data.kyc.aadhaarBack || '',
+            shopPhoto: data.kyc.shopPhoto || '',
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const loadAdminKycQueue = async () => {
+    try {
+      const res = await fetch('/api/admin/kyc');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.submissions)) setAdminKycQueue(data.submissions);
+      }
+    } catch {
+      // ignore for non-admin roles
+    }
+  };
+
   // Transactions & Passbook
   const [txns, setTxns] = useState<TxnRow[]>([
     { id: 'TXN982341', date: '01 Dec, 02:15 PM', service: 'MOBILE', operator: 'Jio Prepaid', number: '9825012345', amount: 299, commission: 5.68, status: 'SUCCESS', provider: 'PAYSPRINT' },
@@ -437,6 +527,8 @@ export default function MJPayPortal() {
     loadDashboardData();
     loadFundRequests();
     loadPartners();
+    loadMyKyc();
+    loadAdminKycQueue();
   }, []);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -1097,6 +1189,7 @@ export default function MJPayPortal() {
               </div>
             </div>
           )}
+
           {/* ==================== HYBRID HOME PAGE (V3) ==================== */}
           {pwdAlert.mustChange && (
             <div className="mb-6 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1123,6 +1216,50 @@ export default function MJPayPortal() {
               </button>
             </div>
           )}
+          
+          {myKyc?.status !== 'VERIFIED' && (
+            <div
+              className={`mb-6 rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
+                myKyc?.status === 'REJECTED'
+                  ? 'border-rose-500/40 bg-rose-500/10'
+                  : myKyc?.status === 'SUBMITTED'
+                  ? 'border-sky-500/40 bg-sky-500/10'
+                  : 'border-indigo-500/40 bg-indigo-500/10'
+              }`}
+            >
+              <div className="text-sm">
+                {myKyc?.status === 'REJECTED' ? (
+                  <>
+                    <span className="font-bold text-rose-400">KYC Rejected:</span>{' '}
+                    <span className="text-slate-200">
+                      {myKyc.rejectionReason || 'Documents unclear'}. Please re-upload clear documents.
+                    </span>
+                  </>
+                ) : myKyc?.status === 'SUBMITTED' ? (
+                  <>
+                    <span className="font-bold text-sky-400">KYC Under Review:</span>{' '}
+                    <span className="text-slate-200">
+                      Your PAN ({myKyc.panNumber}) & Aadhaar documents are pending Super Admin approval.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-bold text-indigo-300">Complete Your Partner KYC:</span>{' '}
+                    <span className="text-slate-200">
+                      Submit PAN Card, Aadhaar (Front/Back) & Shop details to activate full AEPS/DMT services.
+                    </span>
+                  </>
+                )}
+              </div>
+              <button
+                onClick={() => setKycModalOpen(true)}
+                className="px-4 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold"
+              >
+                {myKyc?.status === 'SUBMITTED' ? 'View / Update KYC' : 'Submit KYC Documents'}
+              </button>
+            </div>
+          )}
+
           {nav === 'HOME' && (
             <>
               {/* Top Row: Quick Service Tiles (DigiSeva Style) */}
@@ -1986,6 +2123,147 @@ export default function MJPayPortal() {
                 </div>
               </div>
 
+              {/* Partner KYC Verification Queue */}
+              <div className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-base">Partner KYC Verification Queue ({adminKycQueue.length})</h3>
+                    <p className="text-xs text-slate-400">
+                      Inspect uploaded PAN, Aadhaar & Shop photos before approving partner KYC.
+                    </p>
+                  </div>
+                  <button
+                    onClick={loadAdminKycQueue}
+                    className="px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 text-xs font-semibold border border-sky-500/30"
+                  >
+                    Sync KYC Queue
+                  </button>
+                </div>
+
+                {adminKycQueue.length === 0 ? (
+                  <p className="text-xs text-slate-400">No KYC submissions yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {adminKycQueue.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-4 rounded-xl border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-sm">{item.user?.fullName}</span>
+                            <span className="text-xs font-mono text-sky-400">({item.user?.userCode})</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                item.status === 'VERIFIED'
+                                  ? 'bg-emerald-500/20 text-emerald-400'
+                                  : item.status === 'REJECTED'
+                                  ? 'bg-rose-500/20 text-rose-400'
+                                  : 'bg-amber-500/20 text-amber-400'
+                              }`}
+                            >
+                              {item.status}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-300">
+                            PAN: <span className="font-mono font-semibold">{item.panNumber}</span> • Aadhaar:{' '}
+                            <span className="font-mono font-semibold">{item.aadhaarNumber}</span>
+                          </div>
+                          <div className="text-xs text-slate-400">
+                            Shop: {item.shopName} — {item.shopAddress}
+                          </div>
+                          <div className="flex flex-wrap gap-2 pt-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImg({ title: `${item.user?.userCode} — PAN Card`, src: item.panImage })}
+                              className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-sky-300 border border-white/10"
+                            >
+                              View PAN
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewImg({ title: `${item.user?.userCode} — Aadhaar Front`, src: item.aadhaarFront })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-sky-300 border border-white/10"
+                            >
+                              View Aadhaar Front
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewImg({ title: `${item.user?.userCode} — Aadhaar Back`, src: item.aadhaarBack })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-sky-300 border border-white/10"
+                            >
+                              View Aadhaar Back
+                            </button>
+                            {item.shopPhoto && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewImg({ title: `${item.user?.userCode} — Shop Photo`, src: item.shopPhoto })
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-sky-300 border border-white/10"
+                              >
+                                View Shop
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {item.status !== 'VERIFIED' && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              onClick={async () => {
+                                const res = await fetch('/api/admin/kyc', {
+                                  method: 'PATCH',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ kycId: item.id, action: 'VERIFIED' }),
+                                });
+                                if (res.ok) {
+                                  showToast(`KYC Approved for ${item.user?.userCode}!`);
+                                  await Promise.all([loadAdminKycQueue(), loadMyKyc()]);
+                                } else {
+                                  showToast('Failed to approve KYC', 'error');
+                                }
+                              }}
+                              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                            >
+                              Approve KYC
+                            </button>
+                            <button
+                              onClick={async () => {
+                                const reason = window.prompt('Enter rejection reason:', 'Blur or mismatched document');
+                                if (reason === null) return;
+                                const res = await fetch('/api/admin/kyc', {
+                                  method: 'PATCH',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({
+                                    kycId: item.id,
+                                    action: 'REJECTED',
+                                    rejectionReason: reason,
+                                  }),
+                                });
+                                if (res.ok) {
+                                  showToast(`KYC Rejected for ${item.user?.userCode}`);
+                                  await Promise.all([loadAdminKycQueue(), loadMyKyc()]);
+                                } else {
+                                  showToast('Failed to reject KYC', 'error');
+                                }
+                              }}
+                              className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className={`rounded-2xl border p-6 ${cardBg}`}>
                 <h2 className="font-bold text-base mb-4">White-Label Portal Branding</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2458,6 +2736,170 @@ export default function MJPayPortal() {
               <button onClick={() => window.print()} className="flex-1 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold">Print Receipt</button>
               <button onClick={() => setReceiptTxn(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-semibold">Close</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Agent KYC Upload Modal */}
+      {kycModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className={`w-full max-w-2xl rounded-2xl border p-6 space-y-4 my-8 ${cardBg}`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold">Partner KYC Verification</h3>
+                <p className="text-xs text-slate-400">
+                  Upload clear photos of PAN Card, Aadhaar Card & Shop (auto-compressed).
+                </p>
+              </div>
+              <button
+                onClick={() => setKycModalOpen(false)}
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs"
+              >
+                Close
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setKycSubmitting(true);
+                try {
+                  const res = await fetch('/api/user/kyc', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(kycForm),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    showToast(data.error || 'KYC submission failed', 'error');
+                    return;
+                  }
+                  showToast('KYC documents submitted for Admin verification!');
+                  setKycModalOpen(false);
+                  await Promise.all([loadMyKyc(), loadAdminKycQueue()]);
+                } catch {
+                  showToast('Network error submitting KYC', 'error');
+                } finally {
+                  setKycSubmitting(false);
+                }
+              }}
+              className="space-y-4"
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">PAN Number *</label>
+                  <input
+                    required
+                    maxLength={10}
+                    value={kycForm.panNumber}
+                    onChange={(e) => setKycForm({ ...kycForm, panNumber: e.target.value.toUpperCase() })}
+                    placeholder="ABCDE1234F"
+                    className={`w-full rounded-xl border px-3 py-2 text-sm font-mono uppercase ${inputBg}`}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Aadhaar Number (12 Digits) *</label>
+                  <input
+                    required
+                    maxLength={12}
+                    inputMode="numeric"
+                    value={kycForm.aadhaarNumber}
+                    onChange={(e) =>
+                      setKycForm({ ...kycForm, aadhaarNumber: e.target.value.replace(/\D/g, '').slice(0, 12) })
+                    }
+                    placeholder="Enter 12-digit Aadhaar"
+                    className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Shop / Business Name *</label>
+                  <input
+                    required
+                    value={kycForm.shopName}
+                    onChange={(e) => setKycForm({ ...kycForm, shopName: e.target.value })}
+                    placeholder="M J Digital Services"
+                    className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Complete Shop Address *</label>
+                  <input
+                    required
+                    value={kycForm.shopAddress}
+                    onChange={(e) => setKycForm({ ...kycForm, shopAddress: e.target.value })}
+                    placeholder="Shop No, Area, City, Pincode"
+                    className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {[
+                  { key: 'panImage' as const, label: 'PAN Card Photo *' },
+                  { key: 'aadhaarFront' as const, label: 'Aadhaar Front Photo *' },
+                  { key: 'aadhaarBack' as const, label: 'Aadhaar Back Photo *' },
+                  { key: 'shopPhoto' as const, label: 'Shop / Selfie Photo (Optional)' },
+                ].map((doc) => (
+                  <div key={doc.key} className="p-3 rounded-xl border border-white/10 space-y-2">
+                    <label className="text-xs text-slate-300 font-semibold block">{doc.label}</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleKycFile(doc.key, e.target.files?.[0])}
+                      className="text-xs text-slate-400 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-sky-500/20 file:text-sky-300"
+                    />
+                    {kycForm[doc.key] && (
+                      <div className="text-[11px] text-emerald-400 font-semibold">✓ Image Ready</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setKycModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-white/10 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={kycSubmitting}
+                  className="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {kycSubmitting ? 'Submitting...' : 'Submit KYC for Verification'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Document Preview Lightbox */}
+      {previewImg && (
+        <div
+          onClick={() => setPreviewImg(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`max-w-3xl w-full rounded-2xl border p-4 space-y-3 ${cardBg}`}
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-sm">{previewImg.title}</h4>
+              <button
+                onClick={() => setPreviewImg(null)}
+                className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs"
+              >
+                Close
+              </button>
+            </div>
+            <img
+              src={previewImg.src}
+              alt={previewImg.title}
+              className="w-full max-h-[75vh] object-contain rounded-xl bg-black/40"
+            />
           </div>
         </div>
       )}
