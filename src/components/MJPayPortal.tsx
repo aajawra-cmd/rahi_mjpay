@@ -387,6 +387,22 @@ export default function MJPayPortal() {
     }
   };
 
+  const [savingSlabCode, setSavingSlabCode] = useState<string | null>(null);
+
+  const loadOperatorsAndSlabs = async () => {
+    try {
+      const res = await fetch('/api/admin/slabs');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.operators) && data.operators.length > 0) {
+          setOperators(data.operators);
+        }
+      }
+    } catch {
+      // fallback to INITIAL_OPERATORS
+    }
+  };
+
   // Transactions & Passbook
   const [txns, setTxns] = useState<TxnRow[]>([
     { id: 'TXN982341', date: '01 Dec, 02:15 PM', service: 'MOBILE', operator: 'Jio Prepaid', number: '9825012345', amount: 299, commission: 5.68, status: 'SUCCESS', provider: 'PAYSPRINT' },
@@ -539,6 +555,7 @@ export default function MJPayPortal() {
     loadPartners();
     loadMyKyc();
     loadAdminKycQueue();
+    loadOperatorsAndSlabs();
   }, []);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -2304,7 +2321,22 @@ export default function MJPayPortal() {
               </div>
 
               <div className={`rounded-2xl border p-6 ${cardBg}`}>
-                <h2 className="font-bold text-base mb-4">Live Commission Slab Editor & API Provider Switcher</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h2 className="font-bold text-base">Live Commission Slab Editor & API Provider Switcher</h2>
+                    <p className="text-xs text-slate-400">
+                      Edit Retailer, Distributor & Master Distributor % or switch API provider and click Save to update PostgreSQL live.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadOperatorsAndSlabs}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 text-xs font-semibold border border-sky-500/30"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Sync Slabs
+                  </button>
+                </div>
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
                     <thead className="text-xs text-slate-400 border-b border-white/10">
@@ -2314,19 +2346,22 @@ export default function MJPayPortal() {
                         <th className="pb-2">Retailer %</th>
                         <th className="pb-2">Dist %</th>
                         <th className="pb-2">MD %</th>
+                        <th className="pb-2 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
                       {operators.map((op) => (
                         <tr key={op.code}>
-                          <td className="py-2.5 font-medium">{op.name}</td>
+                          <td className="py-2.5 font-medium">
+                            <div>{op.name}</div>
+                            <div className="text-[10px] font-mono text-slate-400">{op.code}</div>
+                          </td>
                           <td className="py-2.5">
                             <select
                               value={op.provider}
                               onChange={(e) => {
                                 const val = e.target.value as OperatorRow['provider'];
                                 setOperators((prev) => prev.map((o) => (o.code === op.code ? { ...o, provider: val } : o)));
-                                showToast(`${op.name} switched to ${val}`);
                               }}
                               className={`rounded-lg border px-2 py-1 text-xs ${inputBg}`}
                             >
@@ -2338,29 +2373,82 @@ export default function MJPayPortal() {
                           <td className="py-2.5">
                             <input
                               type="number"
-                              step="0.1"
+                              step="0.05"
+                              min="0"
+                              max="10"
                               value={op.retComm}
-                              onChange={(e) => setOperators((prev) => prev.map((o) => (o.code === op.code ? { ...o, retComm: parseFloat(e.target.value) || 0 } : o)))}
-                              className={`w-20 rounded-lg border px-2 py-1 text-xs ${inputBg}`}
+                              onChange={(e) =>
+                                setOperators((prev) =>
+                                  prev.map((o) => (o.code === op.code ? { ...o, retComm: parseFloat(e.target.value) || 0 } : o))
+                                )
+                              }
+                              className={`w-20 rounded-lg border px-2 py-1 text-xs font-mono ${inputBg}`}
                             />
                           </td>
                           <td className="py-2.5">
                             <input
                               type="number"
                               step="0.05"
+                              min="0"
+                              max="10"
                               value={op.distComm}
-                              onChange={(e) => setOperators((prev) => prev.map((o) => (o.code === op.code ? { ...o, distComm: parseFloat(e.target.value) || 0 } : o)))}
-                              className={`w-20 rounded-lg border px-2 py-1 text-xs ${inputBg}`}
+                              onChange={(e) =>
+                                setOperators((prev) =>
+                                  prev.map((o) => (o.code === op.code ? { ...o, distComm: parseFloat(e.target.value) || 0 } : o))
+                                )
+                              }
+                              className={`w-20 rounded-lg border px-2 py-1 text-xs font-mono ${inputBg}`}
                             />
                           </td>
                           <td className="py-2.5">
                             <input
                               type="number"
                               step="0.05"
+                              min="0"
+                              max="10"
                               value={op.mdComm}
-                              onChange={(e) => setOperators((prev) => prev.map((o) => (o.code === op.code ? { ...o, mdComm: parseFloat(e.target.value) || 0 } : o)))}
-                              className={`w-20 rounded-lg border px-2 py-1 text-xs ${inputBg}`}
+                              onChange={(e) =>
+                                setOperators((prev) =>
+                                  prev.map((o) => (o.code === op.code ? { ...o, mdComm: parseFloat(e.target.value) || 0 } : o))
+                                )
+                              }
+                              className={`w-20 rounded-lg border px-2 py-1 text-xs font-mono ${inputBg}`}
                             />
+                          </td>
+                          <td className="py-2.5 text-right">
+                            <button
+                              type="button"
+                              disabled={savingSlabCode === op.code}
+                              onClick={async () => {
+                                setSavingSlabCode(op.code);
+                                try {
+                                  const res = await fetch('/api/admin/slabs', {
+                                    method: 'PATCH',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      operatorCode: op.code,
+                                      activeProvider: op.provider,
+                                      retComm: op.retComm,
+                                      distComm: op.distComm,
+                                      mdComm: op.mdComm,
+                                    }),
+                                  });
+                                  const data = await res.json();
+                                  if (!res.ok) {
+                                    showToast(data.error || 'Failed to save slab', 'error');
+                                    return;
+                                  }
+                                  showToast(`${op.name} saved to PostgreSQL! (${op.provider} • R:${op.retComm}% D:${op.distComm}% MD:${op.mdComm}%)`);
+                                } catch {
+                                  showToast('Network error saving commission slab', 'error');
+                                } finally {
+                                  setSavingSlabCode(null);
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50"
+                            >
+                              {savingSlabCode === op.code ? 'Saving...' : 'Save'}
+                            </button>
                           </td>
                         </tr>
                       ))}
