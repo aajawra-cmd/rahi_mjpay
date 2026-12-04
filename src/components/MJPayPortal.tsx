@@ -2861,20 +2861,32 @@ export default function MJPayPortal() {
 
       {/* Agent KYC Upload Modal */}
       {kycModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className={`w-full max-w-2xl rounded-2xl border p-6 space-y-4 my-8 ${cardBg}`}>
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+          <div
+            className={`w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${cardBg}`}
+          >
+            {/* Fixed Modal Header */}
+            <div
+              className={`px-5 py-4 border-b shrink-0 flex items-center justify-between gap-3 ${
+                dark ? 'border-white/10' : 'border-slate-200'
+              }`}
+            >
               <div>
-                <h3 className="text-lg font-bold">Partner KYC Verification</h3>
+                <h3 className="text-base sm:text-lg font-bold">Partner KYC Verification</h3>
                 <p className="text-xs text-slate-400">
-                  Upload clear photos of PAN Card, Aadhaar Card & Shop (auto-compressed).
+                  Upload clear photos of PAN Card, Aadhaar Card, Bank Proof & Shop (auto-compressed).
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setKycModalOpen(false)}
-                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs"
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
+                  dark
+                    ? 'bg-white/10 hover:bg-white/20 text-slate-200'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
               >
-                Close
+                ✕ Close
               </button>
             </div>
 
@@ -2902,140 +2914,160 @@ export default function MJPayPortal() {
                   setKycSubmitting(false);
                 }
               }}
-              className="space-y-4"
+              className="flex flex-col flex-1 min-h-0"
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">PAN Number *</label>
-                  <input
-                    required
-                    maxLength={10}
-                    value={kycForm.panNumber}
-                    onChange={(e) => setKycForm({ ...kycForm, panNumber: e.target.value.toUpperCase() })}
-                    placeholder="ABCDE1234F"
-                    className={`w-full rounded-xl border px-3 py-2 text-sm font-mono uppercase ${inputBg}`}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Aadhaar Number (12 Digits) *</label>
-                  <input
-                    required
-                    maxLength={12}
-                    inputMode="numeric"
-                    value={kycForm.aadhaarNumber}
-                    onChange={(e) =>
-                      setKycForm({ ...kycForm, aadhaarNumber: e.target.value.replace(/\D/g, '').slice(0, 12) })
-                    }
-                    placeholder="Enter 12-digit Aadhaar"
-                    className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Shop / Business Name *</label>
-                  <input
-                    required
-                    value={kycForm.shopName}
-                    onChange={(e) => setKycForm({ ...kycForm, shopName: e.target.value })}
-                    placeholder="M J Digital Services"
-                    className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Complete Shop Address *</label>
-                  <input
-                    required
-                    value={kycForm.shopAddress}
-                    onChange={(e) => setKycForm({ ...kycForm, shopAddress: e.target.value })}
-                    placeholder="Shop No, Area, City, Pincode"
-                    className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
-                  />
-                </div>
-              </div>
-
-              {/* Bank Account Details (For AEPS & Payout Settlement) */}
-              <div className="pt-2 border-t border-white/10 space-y-3">
-                <div className="text-xs font-bold text-sky-400 uppercase tracking-wider">
-                  Settlement Bank Account Details
-                </div>
+              {/* Scrollable Form Body */}
+              <div className="p-5 overflow-y-auto flex-1 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs text-slate-400 block mb-1">Account Holder Name *</label>
+                    <label className="text-xs text-slate-400 block mb-1">PAN Number *</label>
                     <input
                       required
-                      value={kycForm.accountHolderName}
-                      onChange={(e) => setKycForm({ ...kycForm, accountHolderName: e.target.value })}
-                      placeholder="As per Bank Passbook"
-                      className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      maxLength={10}
+                      value={kycForm.panNumber}
+                      onChange={(e) => setKycForm({ ...kycForm, panNumber: e.target.value.toUpperCase() })}
+                      placeholder="ABCDE1234F"
+                      className={`w-full rounded-xl border px-3 py-2 text-sm font-mono uppercase ${inputBg}`}
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-slate-400 block mb-1">Bank Name *</label>
+                    <label className="text-xs text-slate-400 block mb-1">Aadhaar Number (12 Digits) *</label>
                     <input
                       required
-                      value={kycForm.bankName}
-                      onChange={(e) => setKycForm({ ...kycForm, bankName: e.target.value })}
-                      placeholder="e.g. HDFC Bank / State Bank of India"
-                      className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-400 block mb-1">Bank Account Number *</label>
-                    <input
-                      required
-                      maxLength={18}
+                      maxLength={12}
                       inputMode="numeric"
-                      value={kycForm.accountNumber}
+                      value={kycForm.aadhaarNumber}
                       onChange={(e) =>
-                        setKycForm({ ...kycForm, accountNumber: e.target.value.replace(/\D/g, '').slice(0, 18) })
+                        setKycForm({ ...kycForm, aadhaarNumber: e.target.value.replace(/\D/g, '').slice(0, 12) })
                       }
-                      placeholder="Enter Account Number"
+                      placeholder="Enter 12-digit Aadhaar"
                       className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-slate-400 block mb-1">IFSC Code *</label>
+                    <label className="text-xs text-slate-400 block mb-1">Shop / Business Name *</label>
                     <input
                       required
-                      maxLength={11}
-                      value={kycForm.ifscCode}
-                      onChange={(e) =>
-                        setKycForm({ ...kycForm, ifscCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })
-                      }
-                      placeholder="SBIN0001234"
-                      className={`w-full rounded-xl border px-3 py-2 text-sm font-mono uppercase ${inputBg}`}
+                      value={kycForm.shopName}
+                      onChange={(e) => setKycForm({ ...kycForm, shopName: e.target.value })}
+                      placeholder="M J Digital Services"
+                      className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Complete Shop Address *</label>
+                    <input
+                      required
+                      value={kycForm.shopAddress}
+                      onChange={(e) => setKycForm({ ...kycForm, shopAddress: e.target.value })}
+                      placeholder="Shop No, Area, City, Pincode"
+                      className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
                     />
                   </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {[
-                  { key: 'panImage' as const, label: 'PAN Card Photo *' },
-                  { key: 'aadhaarFront' as const, label: 'Aadhaar Front Photo *' },
-                  { key: 'aadhaarBack' as const, label: 'Aadhaar Back Photo *' },
-                  { key: 'shopPhoto' as const, label: 'Shop / Selfie Photo (Optional)' },
-                  { key: 'cancelledCheque' as const, label: 'Cancelled Cheque / Passbook Photo *' },
-                ].map((doc) => (
-                  <div key={doc.key} className="p-3 rounded-xl border border-white/10 space-y-2">
-                    <label className="text-xs text-slate-300 font-semibold block">{doc.label}</label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleKycFile(doc.key, e.target.files?.[0])}
-                      className="text-xs text-slate-400 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-sky-500/20 file:text-sky-300"
-                    />
-                    {kycForm[doc.key] && (
-                      <div className="text-[11px] text-emerald-400 font-semibold">✓ Image Ready</div>
-                    )}
+                {/* Bank Account Details (For AEPS & Payout Settlement) */}
+                <div className={`pt-3 border-t space-y-3 ${dark ? 'border-white/10' : 'border-slate-200'}`}>
+                  <div className="text-xs font-bold text-sky-500 uppercase tracking-wider">
+                    Settlement Bank Account Details
                   </div>
-                ))}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Account Holder Name *</label>
+                      <input
+                        required
+                        value={kycForm.accountHolderName}
+                        onChange={(e) => setKycForm({ ...kycForm, accountHolderName: e.target.value })}
+                        placeholder="As per Bank Passbook"
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Bank Name *</label>
+                      <input
+                        required
+                        value={kycForm.bankName}
+                        onChange={(e) => setKycForm({ ...kycForm, bankName: e.target.value })}
+                        placeholder="e.g. HDFC Bank / State Bank of India"
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Bank Account Number *</label>
+                      <input
+                        required
+                        maxLength={18}
+                        inputMode="numeric"
+                        value={kycForm.accountNumber}
+                        onChange={(e) =>
+                          setKycForm({ ...kycForm, accountNumber: e.target.value.replace(/\D/g, '').slice(0, 18) })
+                        }
+                        placeholder="Enter Account Number"
+                        className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">IFSC Code *</label>
+                      <input
+                        required
+                        maxLength={11}
+                        value={kycForm.ifscCode}
+                        onChange={(e) =>
+                          setKycForm({ ...kycForm, ifscCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })
+                        }
+                        placeholder="SBIN0001234"
+                        className={`w-full rounded-xl border px-3 py-2 text-sm font-mono uppercase ${inputBg}`}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Document Upload Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {[
+                    { key: 'panImage' as const, label: 'PAN Card Photo *' },
+                    { key: 'aadhaarFront' as const, label: 'Aadhaar Front Photo *' },
+                    { key: 'aadhaarBack' as const, label: 'Aadhaar Back Photo *' },
+                    { key: 'cancelledCheque' as const, label: 'Cancelled Cheque / Passbook Photo *' },
+                    { key: 'shopPhoto' as const, label: 'Shop / Selfie Photo (Optional)' },
+                  ].map((doc) => (
+                    <div
+                      key={doc.key}
+                      className={`p-3 rounded-xl border space-y-2 ${
+                        dark ? 'border-white/10 bg-slate-950/40' : 'border-slate-200 bg-slate-50/80'
+                      }`}
+                    >
+                      <label
+                        className={`text-xs font-semibold block ${dark ? 'text-slate-200' : 'text-slate-700'}`}
+                      >
+                        {doc.label}
+                      </label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleKycFile(doc.key, e.target.files?.[0])}
+                        className="w-full text-xs text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-sky-500/15 file:text-sky-600 dark:file:text-sky-300 file:font-semibold"
+                      />
+                      {kycForm[doc.key] && (
+                        <div className="text-[11px] text-emerald-500 font-semibold">✓ Image Ready</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              {/* Fixed Modal Footer */}
+              <div
+                className={`px-5 py-3.5 border-t shrink-0 flex justify-end gap-2 ${
+                  dark ? 'border-white/10 bg-slate-900/90' : 'border-slate-200 bg-slate-50'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => setKycModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-white/10 text-xs font-semibold"
+                  className={`px-4 py-2 rounded-xl border text-xs font-semibold ${
+                    dark ? 'border-white/10 hover:bg-white/5' : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700'
+                  }`}
                 >
                   Cancel
                 </button>
