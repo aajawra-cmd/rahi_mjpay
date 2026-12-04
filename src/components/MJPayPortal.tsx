@@ -7,7 +7,7 @@ import {
   ShieldCheck, CheckCircle2, AlertTriangle, Printer, Plus, ArrowUpRight,
   ArrowDownLeft, Sliders, PhoneCall, X, ChevronDown, ChevronLeft,
   ChevronRight, User, Lock, LogOut, Mail, Bell, Headphones, BadgeCheck,
-  KeyRound, Wrench, UserPlus, ArrowLeft, BarChart3, Download, Search, TrendingUp, Calendar, Trophy, Eye, EyeOff, FileText, Award, MapPin, Edit3, Check, XCircle
+  KeyRound, Wrench, UserPlus, ArrowLeft, BarChart3, Download, Search, TrendingUp, Calendar, Trophy, Eye, EyeOff, FileText, Award, MapPin, Edit3, Check, XCircle, PanelLeft
 } from 'lucide-react';
 
 type RoleKey = 'RETAILER' | 'DISTRIBUTOR' | 'MASTER_DISTRIBUTOR' | 'SUPER_ADMIN';
@@ -184,6 +184,14 @@ export default function MJPayPortal() {
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
   const [showPwdFields, setShowPwdFields] = useState(false);
+  const [eyeVisible, setEyeVisible] = useState({
+    curPwd: false,
+    newPwd: false,
+    confPwd: false,
+    oldTpin: false,
+    newTpin: false,
+    confTpin: false,
+  });
   const [oldTpin, setOldTpin] = useState('');
   const [newTpin, setNewTpin] = useState('');
   const [confirmNewTpin, setConfirmNewTpin] = useState('');
@@ -203,9 +211,10 @@ export default function MJPayPortal() {
     expiresAt: null,
   });
 
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mainBalance, setMainBalance] = useState(24850.5);
   const [settlementBalance, setSettlementBalance] = useState(6420.0);
-  const [sessionSecs, setSessionSecs] = useState(14 * 60 + 57);
+  const [sessionSecs, setSessionSecs] = useState(15 * 60);
 
   // Recharge & Services
   const [operators, setOperators] = useState<OperatorRow[]>(INITIAL_OPERATORS);
@@ -424,10 +433,28 @@ export default function MJPayPortal() {
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Auto-logout countdown & carousel rotation
+  // Idle session timer: resets to 15:00 on any click/keypress/scroll, auto-logouts at 00:00
   useEffect(() => {
-    const t = setInterval(() => setSessionSecs((s) => (s > 0 ? s - 1 : 900)), 1000);
-    return () => clearInterval(t);
+    const resetIdleTimer = () => setSessionSecs(15 * 60);
+    const events = ['mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((ev) => window.addEventListener(ev, resetIdleTimer, { passive: true }));
+
+    const t = setInterval(() => {
+      setSessionSecs((s) => {
+        if (s <= 1) {
+          fetch('/api/auth/logout', { method: 'POST' }).finally(() => {
+            window.location.href = '/login';
+          });
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+
+    return () => {
+      clearInterval(t);
+      events.forEach((ev) => window.removeEventListener(ev, resetIdleTimer));
+    };
   }, []);
 
   useEffect(() => {
@@ -917,11 +944,19 @@ export default function MJPayPortal() {
 
   const handleTpinChange = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newTpin.length !== 4 || !/^\d{4}$/.test(newTpin)) {
-      showToast('T-PIN must be exactly 4 digits', 'error');
+    const cleanOld = oldTpin.trim();
+    const cleanNew = newTpin.trim();
+    const cleanConf = confirmNewTpin.trim();
+
+    if (!/^\d{4}$/.test(cleanOld)) {
+      showToast('Current T-PIN must be 4 digits', 'error');
       return;
     }
-    if (newTpin !== confirmNewTpin) {
+    if (!/^\d{4}$/.test(cleanNew)) {
+      showToast('New T-PIN must be exactly 4 digits', 'error');
+      return;
+    }
+    if (cleanNew !== cleanConf) {
       showToast('New T-PIN and Confirm T-PIN do not match', 'error');
       return;
     }
@@ -930,7 +965,7 @@ export default function MJPayPortal() {
       const res = await fetch('/api/user/security', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'TPIN', currentValue: oldTpin, newValue: newTpin }),
+        body: JSON.stringify({ type: 'TPIN', currentValue: cleanOld, newValue: cleanNew }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -961,7 +996,9 @@ export default function MJPayPortal() {
     <div className={`h-screen overflow-hidden flex transition-colors ${dark ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'}`}>
       {/* DigiSeva-inspired Deep Navy Sidebar */}
       <aside
-        className={`w-64 shrink-0 border-r p-4 flex flex-col justify-between ${
+        className={`shrink-0 flex flex-col justify-between overflow-hidden transition-all duration-300 ${
+          sidebarOpen ? 'w-64 border-r p-4' : 'w-0 border-0 p-0'
+        } ${
           dark ? 'bg-[#071024] border-white/10 text-slate-200' : 'bg-[#0a1d4e] border-slate-800 text-slate-100'
         }`}
       >
@@ -1034,7 +1071,23 @@ export default function MJPayPortal() {
         >
           {/* Left: Session Timer + Helpdesk Quick Pill + Role Switcher */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-mono border border-emerald-500/30">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((o) => !o)}
+              title={sidebarOpen ? 'Hide Sidebar' : 'Show Sidebar'}
+              className={`p-2 rounded-xl border transition ${
+                dark
+                  ? 'bg-slate-900/80 border-white/10 text-slate-200 hover:bg-slate-800'
+                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <PanelLeft className="w-4 h-4 text-sky-500" />
+            </button>
+
+            <span
+              title="Resets to 15:00 on any click or activity"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-500 text-xs font-mono border border-emerald-500/30"
+            >
               <Clock className="w-3.5 h-3.5" /> {formatTimer(sessionSecs)}
             </span>
 
@@ -2724,51 +2777,75 @@ export default function MJPayPortal() {
               </div>
 
               {pwdModalTab === 'PASSWORD' ? (
-                <form onSubmit={handlePasswordChange} className="space-y-3.5">
+                <form onSubmit={handlePasswordChange} autoComplete="off" className="space-y-3.5">
                   <div>
                     <label className="text-xs text-slate-400 block mb-1">Current Password *</label>
                     <div className="relative">
                       <input
-                        type={showPwdFields ? 'text' : 'password'}
+                        type={eyeVisible.curPwd ? 'text' : 'password'}
+                        autoComplete="new-password"
                         required
                         value={currentPwd}
                         onChange={(e) => setCurrentPwd(e.target.value)}
                         placeholder="Enter current password"
                         className={`w-full rounded-xl border px-3 py-2.5 pr-10 text-sm ${inputBg}`}
                       />
-                      <button type="button" onClick={() => setShowPwdFields((s) => !s)} className="absolute right-3 top-2.5 text-slate-400 hover:text-sky-400">
-                        {showPwdFields ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      <button
+                        type="button"
+                        onClick={() => setEyeVisible((v) => ({ ...v, curPwd: !v.curPwd }))}
+                        className="absolute right-3 top-2.5 text-slate-400 hover:text-sky-400"
+                      >
+                        {eyeVisible.curPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
                   </div>
 
                   <div>
                     <label className="text-xs text-slate-400 block mb-1">New Password *</label>
-                    <input
-                      type={showPwdFields ? 'text' : 'password'}
-                      required
-                      value={newPwd}
-                      onChange={(e) => setNewPwd(e.target.value)}
-                      placeholder="Min 12 characters"
-                      className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}
-                    />
+                    <div className="relative">
+                      <input
+                        type={eyeVisible.newPwd ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        required
+                        value={newPwd}
+                        onChange={(e) => setNewPwd(e.target.value)}
+                        placeholder="Min 12 characters"
+                        className={`w-full rounded-xl border px-3 py-2.5 pr-10 text-sm ${inputBg}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEyeVisible((v) => ({ ...v, newPwd: !v.newPwd }))}
+                        className="absolute right-3 top-2.5 text-slate-400 hover:text-sky-400"
+                      >
+                        {eyeVisible.newPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
 
                   <div>
                     <label className="text-xs text-slate-400 block mb-1">Confirm New Password *</label>
-                    <input
-                      type={showPwdFields ? 'text' : 'password'}
-                      required
-                      value={confirmPwd}
-                      onChange={(e) => setConfirmPwd(e.target.value)}
-                      placeholder="Re-enter new password"
-                      className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}
-                    />
+                    <div className="relative">
+                      <input
+                        type={eyeVisible.confPwd ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        required
+                        value={confirmPwd}
+                        onChange={(e) => setConfirmPwd(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className={`w-full rounded-xl border px-3 py-2.5 pr-10 text-sm ${inputBg}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEyeVisible((v) => ({ ...v, confPwd: !v.confPwd }))}
+                        className="absolute right-3 top-2.5 text-slate-400 hover:text-sky-400"
+                      >
+                        {eyeVisible.confPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Bizz Solution style highlighted Password Policy Note */}
-                  <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 text-[11px] text-amber-300 space-y-1">
-                    <div className="font-bold text-amber-400">Password Policy:</div>
+                  <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 text-[11px] text-amber-500 dark:text-amber-300 space-y-1">
+                    <div className="font-bold text-amber-500 dark:text-amber-400">Password Policy:</div>
                     <div>• At least 1 uppercase and 1 lowercase letter</div>
                     <div>• At least 1 number and 1 special character (@, #, $, !, etc.)</div>
                     <div>• Minimum 12 characters required</div>
@@ -2784,43 +2861,83 @@ export default function MJPayPortal() {
                   </div>
                 </form>
               ) : (
-                <form onSubmit={handleTpinChange} className="space-y-3.5">
+                <form onSubmit={handleTpinChange} autoComplete="off" className="space-y-3.5">
                   <div>
-                    <label className="text-xs text-slate-400 block mb-1">Current T-PIN *</label>
-                    <input
-                      type="password"
-                      maxLength={4}
-                      required
-                      value={oldTpin}
-                      onChange={(e) => setOldTpin(e.target.value)}
-                      placeholder="Current 4-digit T-PIN (Demo: 1234)"
-                      className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono tracking-widest ${inputBg}`}
-                    />
+                    <label className="text-xs text-slate-400 block mb-1">Current 4-Digit T-PIN *</label>
+                    <div className="relative">
+                      <input
+                        type={eyeVisible.oldTpin ? 'text' : 'password'}
+                        inputMode="numeric"
+                        autoComplete="new-password"
+                        maxLength={4}
+                        required
+                        value={oldTpin}
+                        onChange={(e) => setOldTpin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="Enter 4-digit T-PIN"
+                        className={`w-full rounded-xl border px-3 py-2.5 pr-10 text-sm font-mono tracking-widest ${inputBg}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEyeVisible((v) => ({ ...v, oldTpin: !v.oldTpin }))}
+                        className="absolute right-3 top-2.5 text-slate-400 hover:text-sky-400"
+                      >
+                        {eyeVisible.oldTpin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
+
                   <div>
                     <label className="text-xs text-slate-400 block mb-1">New 4-Digit T-PIN *</label>
-                    <input
-                      type="password"
-                      maxLength={4}
-                      required
-                      value={newTpin}
-                      onChange={(e) => setNewTpin(e.target.value)}
-                      placeholder="••••"
-                      className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono tracking-widest ${inputBg}`}
-                    />
+                    <div className="relative">
+                      <input
+                        type={eyeVisible.newTpin ? 'text' : 'password'}
+                        inputMode="numeric"
+                        autoComplete="new-password"
+                        maxLength={4}
+                        required
+                        value={newTpin}
+                        onChange={(e) => setNewTpin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="••••"
+                        className={`w-full rounded-xl border px-3 py-2.5 pr-10 text-sm font-mono tracking-widest ${inputBg}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEyeVisible((v) => ({ ...v, newTpin: !v.newTpin }))}
+                        className="absolute right-3 top-2.5 text-slate-400 hover:text-sky-400"
+                      >
+                        {eyeVisible.newTpin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
+
                   <div>
-                    <label className="text-xs text-slate-400 block mb-1">Confirm New T-PIN *</label>
-                    <input
-                      type="password"
-                      maxLength={4}
-                      required
-                      value={confirmNewTpin}
-                      onChange={(e) => setConfirmNewTpin(e.target.value)}
-                      placeholder="••••"
-                      className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono tracking-widest ${inputBg}`}
-                    />
+                    <label className="text-xs text-slate-400 block mb-1">Confirm New 4-Digit T-PIN *</label>
+                    <div className="relative">
+                      <input
+                        type={eyeVisible.confTpin ? 'text' : 'password'}
+                        inputMode="numeric"
+                        autoComplete="new-password"
+                        maxLength={4}
+                        required
+                        value={confirmNewTpin}
+                        onChange={(e) => setConfirmNewTpin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="••••"
+                        className={`w-full rounded-xl border px-3 py-2.5 pr-10 text-sm font-mono tracking-widest ${inputBg}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEyeVisible((v) => ({ ...v, confTpin: !v.confTpin }))}
+                        className="absolute right-3 top-2.5 text-slate-400 hover:text-sky-400"
+                      >
+                        {eyeVisible.confTpin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
+
+                  <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 text-[11px] text-amber-500 dark:text-amber-300">
+                    <strong>Note:</strong> Enter the 4-digit T-PIN received in your welcome/reset email as Current T-PIN, and set your new 4-digit numeric T-PIN.
+                  </div>
+
                   <div className="flex gap-2 pt-1">
                     <button type="submit" className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs">
                       Save New T-PIN
