@@ -446,6 +446,57 @@ export default function MJPayPortal() {
     }
   };
 
+  // Expandable Report Menu & Filter States
+  type ReportTabKey = 'ACCOUNT' | 'RECHARGE' | 'BBPS' | 'FASTAG' | 'EPOS' | 'PG' | 'CARD' | 'MOVE_TO_BANK';
+  const [reportMenuOpen, setReportMenuOpen] = useState(false);
+  const [reportTab, setReportTab] = useState<ReportTabKey>('ACCOUNT');
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [reportFromDate, setReportFromDate] = useState(todayIso);
+  const [reportToDate, setReportToDate] = useState(todayIso);
+  const [reportStatusFilter, setReportStatusFilter] = useState('ALL');
+  const [reportSearchQuery, setReportSearchQuery] = useState('');
+  const [reportPageSize, setReportPageSize] = useState(10);
+  const [reportRows, setReportRows] = useState<any[]>([]);
+  const [reportSummary, setReportSummary] = useState({ successCount: 0, pendingCount: 0, failedCount: 0 });
+  const [loadingReport, setLoadingReport] = useState(false);
+
+  const REPORT_TITLES: Record<ReportTabKey, string> = {
+    ACCOUNT: 'Account Report (Wallet Ledger)',
+    RECHARGE: 'Recharge Report',
+    BBPS: 'Bill Payment Report',
+    FASTAG: 'Fastag Report',
+    EPOS: 'EPOS Transaction Report',
+    PG: 'Payment Gateway Report',
+    CARD: 'Card Payment Report',
+    MOVE_TO_BANK: 'Move to Bank Report',
+  };
+
+  const loadReportData = async (
+    targetType: ReportTabKey = reportTab,
+    overrideDates?: { from?: string; to?: string; status?: string; q?: string }
+  ) => {
+    setLoadingReport(true);
+    try {
+      const params = new URLSearchParams({
+        type: targetType,
+        fromDate: overrideDates?.from ?? reportFromDate,
+        toDate: overrideDates?.to ?? reportToDate,
+        status: overrideDates?.status ?? reportStatusFilter,
+        q: overrideDates?.q ?? reportSearchQuery,
+      });
+      const res = await fetch(`/api/reports?${params.toString()}`);
+      if (res.ok) {
+        const data = await res.json();
+        setReportRows(Array.isArray(data.rows) ? data.rows : []);
+        if (data.summary) setReportSummary(data.summary);
+      }
+    } catch {
+      // keep existing rows
+    } finally {
+      setLoadingReport(false);
+    }
+  };
+
   // Transactions & Passbook
   const [txns, setTxns] = useState<TxnRow[]>([
     { id: 'TXN982341', date: '01 Dec, 02:15 PM', service: 'MOBILE', operator: 'Jio Prepaid', number: '9825012345', amount: 299, commission: 5.68, status: 'SUCCESS', provider: 'PAYSPRINT' },
@@ -1048,7 +1099,7 @@ export default function MJPayPortal() {
             </div>
           </div>
 
-          <nav className="space-y-1 text-sm">
+          <nav className="space-y-1 text-sm overflow-y-auto max-h-[calc(100vh-175px)] pr-1">
             {[
               { id: 'HOME', label: 'Home', icon: Home },
               { id: 'DASHBOARD', label: 'Dashboard', icon: BarChart3 },
@@ -1057,7 +1108,98 @@ export default function MJPayPortal() {
               { id: 'DMT', label: 'DMT Transfer', icon: Send },
               { id: 'TRAVEL', label: 'Travel Hub', icon: Plane },
               { id: 'WALLET', label: 'Wallet & Add Fund', icon: Wallet },
-              { id: 'PASSBOOK', label: 'Passbook & Reports', icon: BookOpen },
+            ].map((item: any) => {
+              const Icon = item.icon;
+              const active = nav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setNav(item.id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition ${
+                    active
+                      ? 'bg-gradient-to-r from-sky-500/25 to-indigo-500/20 text-sky-300 border border-sky-400/30 shadow-sm'
+                      : 'text-slate-300/80 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+
+            {/* Expandable Report Dropdown (9 Sub-Reports) */}
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => setReportMenuOpen((o) => !o)}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium transition ${
+                  nav === 'PASSBOOK'
+                    ? 'bg-gradient-to-r from-sky-500/25 to-indigo-500/20 text-sky-300 border border-sky-400/30 shadow-sm'
+                    : 'text-slate-300/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <BookOpen className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Report</span>
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                    reportMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {reportMenuOpen && (
+                <div className="pl-3 space-y-1 pt-0.5">
+                  {[
+                    { key: 'ACCOUNT', label: 'Account Report' },
+                    { key: 'RECHARGE', label: 'Recharge Report' },
+                    { key: 'BBPS', label: 'Bill Payment Report' },
+                    { key: 'FASTAG', label: 'Fastag Report' },
+                    { key: 'COMPLAIN', label: 'Complain' },
+                    { key: 'EPOS', label: 'EPOS Transaction Report' },
+                    { key: 'PG', label: 'Payment Gateway Report' },
+                    { key: 'CARD', label: 'Card Payment Report' },
+                    { key: 'MOVE_TO_BANK', label: 'Move to Bank Report' },
+                  ].map((sub) => {
+                    const isSubActive =
+                      (sub.key === 'COMPLAIN' && nav === 'HELPDESK') ||
+                      (nav === 'PASSBOOK' && reportTab === sub.key);
+                    return (
+                      <button
+                        key={sub.key}
+                        type="button"
+                        onClick={() => {
+                          if (sub.key === 'COMPLAIN') {
+                            setNav('HELPDESK');
+                            loadTickets();
+                            return;
+                          }
+                          const chosen = sub.key as ReportTabKey;
+                          setReportTab(chosen);
+                          setNav('PASSBOOK');
+                          loadReportData(chosen, { from: '', to: '', status: 'ALL', q: '' });
+                        }}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
+                          isSubActive
+                            ? 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+                            : 'text-slate-300/75 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full border shrink-0 ${
+                            isSubActive ? 'border-sky-300 bg-sky-400' : 'border-slate-400'
+                          }`}
+                        />
+                        <span className="truncate">{sub.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {[
               ...(role !== 'RETAILER' ? [{ id: 'NETWORK', label: 'Partner Network', icon: Users }] : []),
               ...(role === 'SUPER_ADMIN' ? [{ id: 'ADMIN', label: 'Admin Control Hub', icon: Sliders }] : []),
               { id: 'HELPDESK', label: 'Complaint & Helpdesk', icon: HelpCircle },
