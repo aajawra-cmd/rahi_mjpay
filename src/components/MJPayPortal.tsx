@@ -412,6 +412,40 @@ export default function MJPayPortal() {
     }
   };
 
+  // Helpdesk Ticket States
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [ticketForm, setTicketForm] = useState({
+    subject: 'Pending Recharge / BBPS Dispute',
+    transactionOrderId: '',
+    description: '',
+  });
+  const [submittingTicket, setSubmittingTicket] = useState(false);
+  const [ticketReplies, setTicketReplies] = useState<Record<string, string>>({});
+  const [ticketStatuses, setTicketStatuses] = useState<Record<string, string>>({});
+  const [updatingTicketId, setUpdatingTicketId] = useState<string | null>(null);
+
+  const loadTickets = async () => {
+    try {
+      const res = await fetch('/api/tickets');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.tickets)) {
+          setTickets(data.tickets);
+          const repliesMap: Record<string, string> = {};
+          const statusMap: Record<string, string> = {};
+          data.tickets.forEach((t: any) => {
+            repliesMap[t.id] = t.adminReply || '';
+            statusMap[t.id] = t.status || 'OPEN';
+          });
+          setTicketReplies(repliesMap);
+          setTicketStatuses(statusMap);
+        }
+      }
+    } catch {
+      // ignore if offline
+    }
+  };
+
   // Transactions & Passbook
   const [txns, setTxns] = useState<TxnRow[]>([
     { id: 'TXN982341', date: '01 Dec, 02:15 PM', service: 'MOBILE', operator: 'Jio Prepaid', number: '9825012345', amount: 299, commission: 5.68, status: 'SUCCESS', provider: 'PAYSPRINT' },
@@ -583,6 +617,7 @@ export default function MJPayPortal() {
     loadMyKyc();
     loadAdminKycQueue();
     loadOperatorsAndSlabs();
+    loadTickets();
   }, []);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -2365,6 +2400,123 @@ export default function MJPayPortal() {
                 )}
               </div>
 
+              {/* Partner Helpdesk & Dispute Tickets Queue */}
+              <div className={`rounded-2xl border border-t-4 border-t-sky-500 p-6 space-y-4 ${cardBg}`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold text-base flex items-center gap-2">
+                      <HelpCircle className="w-5 h-5 text-sky-400" /> Partner Support & Dispute Tickets ({tickets.length})
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Review partner complaints, post resolution remarks, and update ticket status live in PostgreSQL.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadTickets}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 text-xs font-semibold border border-sky-500/30"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Sync Tickets
+                  </button>
+                </div>
+
+                {tickets.length === 0 ? (
+                  <p className="text-xs text-slate-400">No support tickets raised yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {tickets.map((t) => (
+                      <div
+                        key={t.id}
+                        className={`p-4 rounded-xl border space-y-3 ${
+                          dark ? 'border-white/10 bg-slate-950/40' : 'border-slate-200 bg-slate-50/70'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-bold text-xs text-sky-400">{t.ticketNo}</span>
+                            <span className="font-bold text-sm">{t.subject}</span>
+                            {t.transaction?.orderId && (
+                              <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-400 font-mono text-[11px]">
+                                TXN: {t.transaction.orderId} (₹{Number(t.transaction.amount)})
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 text-xs">
+                            <span className="text-slate-400">
+                              {t.user?.fullName} ({t.user?.userCode})
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                t.status === 'RESOLVED' || t.status === 'CLOSED'
+                                  ? 'bg-emerald-500/20 text-emerald-400'
+                                  : t.status === 'IN_PROGRESS'
+                                  ? 'bg-sky-500/20 text-sky-400'
+                                  : 'bg-amber-500/20 text-amber-400'
+                              }`}
+                            >
+                              {t.status}
+                            </span>
+                          </div>
+                        </div>
+
+                        <p className={`text-xs ${dark ? 'text-slate-300' : 'text-slate-700'}`}>{t.description}</p>
+
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2 pt-1">
+                          <input
+                            value={ticketReplies[t.id] ?? ''}
+                            onChange={(e) => setTicketReplies((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                            placeholder="Write Admin reply / UTR refund note..."
+                            className={`md:col-span-7 rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                          />
+                          <select
+                            value={ticketStatuses[t.id] || t.status}
+                            onChange={(e) => setTicketStatuses((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                            className={`md:col-span-3 rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                          >
+                            <option value="OPEN">OPEN</option>
+                            <option value="IN_PROGRESS">IN_PROGRESS</option>
+                            <option value="RESOLVED">RESOLVED</option>
+                            <option value="CLOSED">CLOSED</option>
+                          </select>
+                          <button
+                            type="button"
+                            disabled={updatingTicketId === t.id}
+                            onClick={async () => {
+                              setUpdatingTicketId(t.id);
+                              try {
+                                const res = await fetch('/api/tickets', {
+                                  method: 'PATCH',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({
+                                    ticketId: t.id,
+                                    status: ticketStatuses[t.id] || t.status,
+                                    adminReply: ticketReplies[t.id] ?? '',
+                                  }),
+                                });
+                                const data = await res.json();
+                                if (!res.ok) {
+                                  showToast(data.error || 'Failed to update ticket', 'error');
+                                  return;
+                                }
+                                showToast(`Ticket ${t.ticketNo} updated!`);
+                                await loadTickets();
+                              } catch {
+                                showToast('Network error updating ticket', 'error');
+                              } finally {
+                                setUpdatingTicketId(null);
+                              }
+                            }}
+                            className="md:col-span-2 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50"
+                          >
+                            {updatingTicketId === t.id ? 'Saving...' : 'Update'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className={`rounded-2xl border p-6 ${cardBg}`}>
                 <h2 className="font-bold text-base mb-4">White-Label Portal Branding</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2513,20 +2665,160 @@ export default function MJPayPortal() {
           )}
 
           {nav === 'HELPDESK' && (
-            <div className={`max-w-xl rounded-2xl border p-6 ${cardBg}`}>
-              <h2 className="font-bold text-lg mb-2">Raise Dispute / Complaint Ticket</h2>
-              <p className="text-xs text-slate-400 mb-4">For pending transactions, standard resolution window is T+3 working days.</p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  showToast('Complaint Ticket #TKT-' + Math.floor(10000 + Math.random() * 90000) + ' submitted!');
-                }}
-                className="space-y-3"
-              >
-                <input required placeholder="Transaction ID (e.g., TXN982341)" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
-                <textarea required rows={3} placeholder="Describe your issue..." className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
-                <button type="submit" className="px-5 py-2.5 rounded-xl bg-sky-500 text-white text-sm font-semibold">Submit Ticket</button>
-              </form>
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+              {/* Raise New Ticket Form */}
+              <div className={`lg:col-span-2 rounded-2xl border p-6 h-fit ${cardBg}`}>
+                <h2 className="font-bold text-lg mb-1">Raise Dispute / Complaint Ticket</h2>
+                <p className="text-xs text-slate-400 mb-4">
+                  For pending transactions, standard resolution window is T+3 working days.
+                </p>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setSubmittingTicket(true);
+                    try {
+                      const res = await fetch('/api/tickets', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(ticketForm),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) {
+                        showToast(data.error || 'Failed to submit ticket', 'error');
+                        return;
+                      }
+                      showToast(`Complaint Ticket #${data.ticket.ticketNo} submitted to PostgreSQL!`);
+                      setTicketForm({
+                        subject: 'Pending Recharge / BBPS Dispute',
+                        transactionOrderId: '',
+                        description: '',
+                      });
+                      await loadTickets();
+                    } catch {
+                      showToast('Network error submitting ticket', 'error');
+                    } finally {
+                      setSubmittingTicket(false);
+                    }
+                  }}
+                  className="space-y-3.5"
+                >
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Issue Category / Subject *</label>
+                    <select
+                      value={ticketForm.subject}
+                      onChange={(e) => setTicketForm({ ...ticketForm, subject: e.target.value })}
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}
+                    >
+                      <option value="Pending Recharge / BBPS Dispute">Pending Recharge / BBPS Dispute</option>
+                      <option value="AEPS / DMT Settlement Delay">AEPS / DMT Settlement Delay</option>
+                      <option value="Manual Wallet UTR Top-Up Query">Manual Wallet UTR Top-Up Query</option>
+                      <option value="KYC / Account Unlock Request">KYC / Account Unlock Request</option>
+                      <option value="Commission Slab Discrepancy">Commission Slab Discrepancy</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Transaction Order ID / UTR (Optional)</label>
+                    <input
+                      value={ticketForm.transactionOrderId}
+                      onChange={(e) => setTicketForm({ ...ticketForm, transactionOrderId: e.target.value })}
+                      placeholder="e.g., TXN982341 or Bank UTR"
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono ${inputBg}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Describe Your Issue *</label>
+                    <textarea
+                      required
+                      rows={4}
+                      value={ticketForm.description}
+                      onChange={(e) => setTicketForm({ ...ticketForm, description: e.target.value })}
+                      placeholder="Provide customer number, amount, and exact issue details..."
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submittingTicket}
+                    className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold disabled:opacity-50"
+                  >
+                    {submittingTicket ? 'Submitting Ticket...' : 'Submit Ticket'}
+                  </button>
+                </form>
+              </div>
+
+              {/* My Raised Tickets History */}
+              <div className={`lg:col-span-3 rounded-2xl border p-6 ${cardBg}`}>
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-bold text-base">My Support Tickets ({tickets.length})</h3>
+                    <p className="text-xs text-slate-400">Live status & Super Admin replies from PostgreSQL</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadTickets}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 text-xs font-semibold border border-sky-500/30"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                  </button>
+                </div>
+
+                {tickets.length === 0 ? (
+                  <div className="text-center py-10 text-xs text-slate-400">
+                    No complaint tickets submitted yet. Use the form on the left to raise a ticket.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {tickets.map((t) => (
+                      <div
+                        key={t.id}
+                        className={`p-4 rounded-xl border space-y-2 ${
+                          dark ? 'border-white/10 bg-slate-950/40' : 'border-slate-200 bg-slate-50/70'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-bold text-xs text-sky-400">{t.ticketNo}</span>
+                            <span className="font-bold text-sm">{t.subject}</span>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                              t.status === 'RESOLVED' || t.status === 'CLOSED'
+                                ? 'bg-emerald-500/20 text-emerald-400'
+                                : t.status === 'IN_PROGRESS'
+                                ? 'bg-sky-500/20 text-sky-400'
+                                : 'bg-amber-500/20 text-amber-400'
+                            }`}
+                          >
+                            {t.status}
+                          </span>
+                        </div>
+
+                        {t.transaction?.orderId && (
+                          <div className="text-[11px] font-mono text-indigo-400">
+                            Linked Transaction: {t.transaction.orderId} • ₹{Number(t.transaction.amount)} ({t.transaction.status})
+                          </div>
+                        )}
+
+                        <p className={`text-xs ${dark ? 'text-slate-300' : 'text-slate-700'}`}>{t.description}</p>
+
+                        <div className="text-[11px] text-slate-400">
+                          Raised on {new Date(t.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                        </div>
+
+                        {t.adminReply && (
+                          <div className="mt-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs">
+                            <span className="font-bold text-emerald-400">Admin Reply: </span>
+                            <span className={dark ? 'text-slate-200' : 'text-slate-800'}>{t.adminReply}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
