@@ -450,9 +450,8 @@ export default function MJPayPortal() {
   type ReportTabKey = 'ACCOUNT' | 'RECHARGE' | 'BBPS' | 'FASTAG' | 'EPOS' | 'PG' | 'CARD' | 'MOVE_TO_BANK';
   const [reportMenuOpen, setReportMenuOpen] = useState(false);
   const [reportTab, setReportTab] = useState<ReportTabKey>('ACCOUNT');
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const [reportFromDate, setReportFromDate] = useState(todayIso);
-  const [reportToDate, setReportToDate] = useState(todayIso);
+  const [reportFromDate, setReportFromDate] = useState('');
+  const [reportToDate, setReportToDate] = useState('');
   const [reportStatusFilter, setReportStatusFilter] = useState('ALL');
   const [reportSearchQuery, setReportSearchQuery] = useState('');
   const [reportPageSize, setReportPageSize] = useState(10);
@@ -476,13 +475,18 @@ export default function MJPayPortal() {
     overrideDates?: { from?: string; to?: string; status?: string; q?: string }
   ) => {
     setLoadingReport(true);
+    const activeFrom = overrideDates?.from !== undefined ? overrideDates.from : reportFromDate;
+    const activeTo = overrideDates?.to !== undefined ? overrideDates.to : reportToDate;
+    const activeStatus = overrideDates?.status !== undefined ? overrideDates.status : reportStatusFilter;
+    const activeQuery = overrideDates?.q !== undefined ? overrideDates.q : reportSearchQuery;
+
     try {
       const params = new URLSearchParams({
         type: targetType,
-        fromDate: overrideDates?.from ?? reportFromDate,
-        toDate: overrideDates?.to ?? reportToDate,
-        status: overrideDates?.status ?? reportStatusFilter,
-        q: overrideDates?.q ?? reportSearchQuery,
+        fromDate: activeFrom,
+        toDate: activeTo,
+        status: activeStatus,
+        q: activeQuery,
       });
       const res = await fetch(`/api/reports?${params.toString()}`);
       if (res.ok) {
@@ -495,6 +499,46 @@ export default function MJPayPortal() {
     } finally {
       setLoadingReport(false);
     }
+  };
+
+  const exportActiveReport = () => {
+    if (reportRows.length === 0) {
+      showToast('No records available to download', 'error');
+      return;
+    }
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    if (reportTab === 'ACCOUNT') {
+      const formatted = reportRows.map((r, idx) => ({
+        'Sr No': idx + 1,
+        'Payment Date': new Date(r.date).toLocaleString('en-IN'),
+        'Payment ID': r.paymentId,
+        'Transaction Type': r.txnType,
+        Description: r.description,
+        'Credit Amount (INR)': r.credit > 0 ? r.credit.toFixed(2) : '0.00',
+        'Debit Amount (INR)': r.debit > 0 ? r.debit.toFixed(2) : '0.00',
+        'Closing Balance (INR)': Number(r.balance || 0).toFixed(2),
+        'Payment From': r.paymentFrom || '—',
+        'Payment To': r.paymentTo || '—',
+      }));
+      downloadCsv(`MJPay-Account-Report-${dateStamp}.csv`, formatted);
+      return;
+    }
+
+    const formatted = reportRows.map((r, idx) => ({
+      'Sr No': idx + 1,
+      'Order / Recharge ID': r.orderId,
+      'Ref / UTR ID': r.refId,
+      'Date & Time': new Date(r.date).toLocaleString('en-IN'),
+      'Operator / Mode': r.operator,
+      'Number / Details': r.number,
+      'Amount (INR)': Number(r.amount || 0).toFixed(2),
+      'Debit Amount (INR)': Number(r.debitAmount ?? r.amount ?? 0).toFixed(2),
+      'Commission (INR)': Number(r.commission || 0).toFixed(2),
+      Status: r.status,
+    }));
+    downloadCsv(`MJPay-${reportTab}-Report-${dateStamp}.csv`, formatted);
   };
 
   // Transactions & Passbook
@@ -964,16 +1008,25 @@ export default function MJPayPortal() {
   };
 
   const downloadCsv = (filename: string, rows: Array<Record<string, any>>) => {
-    const headers = Object.keys(rows[0] || {});
-    const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => `"${r[h]}"`).join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    if (!rows || rows.length === 0) {
+      showToast('No records available to export', 'error');
+      return;
+    }
+    const headers = Object.keys(rows[0]);
+    const escapeCell = (val: any) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const csvBody = [
+      headers.map(escapeCell).join(','),
+      ...rows.map((r) => headers.map((h) => escapeCell(r[h])).join(',')),
+    ].join('\n');
+
+    const blob = new Blob(['\uFEFF' + csvBody], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`Downloaded ${filename}`);
+    showToast(`Downloaded ${filename} (${rows.length} rows)`);
   };
 
   const NAV_LABELS: Record<NavKey, string> = {
@@ -1177,6 +1230,10 @@ export default function MJPayPortal() {
                           }
                           const chosen = sub.key as ReportTabKey;
                           setReportTab(chosen);
+                          setReportFromDate('');
+                          setReportToDate('');
+                          setReportStatusFilter('ALL');
+                          setReportSearchQuery('');
                           setNav('PASSBOOK');
                           loadReportData(chosen, { from: '', to: '', status: 'ALL', q: '' });
                         }}
@@ -2038,38 +2095,323 @@ export default function MJPayPortal() {
           )}
 
           {nav === 'PASSBOOK' && (
-            <div className={`rounded-2xl border p-6 ${cardBg}`}>
-              <h2 className="font-bold text-lg mb-4">Immutable Wallet Passbook Ledger</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-xs text-slate-400 border-b border-white/10">
-                    <tr>
-                      <th className="pb-2">Time</th>
-                      <th className="pb-2">Type</th>
-                      <th className="pb-2">Opening</th>
-                      <th className="pb-2">Amount</th>
-                      <th className="pb-2">Closing</th>
-                      <th className="pb-2">Remark</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {ledger.map((l) => (
-                      <tr key={l.id}>
-                        <td className="py-2.5 text-xs text-slate-400">{l.time}</td>
-                        <td className="py-2.5">
-                          <span className={`inline-flex items-center gap-1 text-xs font-semibold ${l.type === 'CREDIT' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                            {l.type === 'CREDIT' ? <ArrowDownLeft className="w-3.5 h-3.5" /> : <ArrowUpRight className="w-3.5 h-3.5" />}
-                            {l.type}
-                          </span>
-                        </td>
-                        <td className="py-2.5 font-mono text-xs">₹{l.opening.toFixed(2)}</td>
-                        <td className="py-2.5 font-mono font-bold">₹{l.amount.toFixed(2)}</td>
-                        <td className="py-2.5 font-mono text-xs">₹{l.closing.toFixed(2)}</td>
-                        <td className="py-2.5 text-xs">{l.remark}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            <div className="space-y-5">
+              {/* Header + Status Summary Cards */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-extrabold">{REPORT_TITLES[reportTab]}</h2>
+                  <p className="text-xs text-slate-400">
+                    Filter live records from PostgreSQL, export Excel/CSV, print PDF, or raise an instant dispute.
+                  </p>
+                </div>
+
+                {reportTab !== 'ACCOUNT' && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className={`px-4 py-2.5 rounded-xl border flex items-center gap-3 ${cardBg}`}>
+                      <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                        <CheckCircle2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-base font-extrabold font-mono">{reportSummary.successCount}</div>
+                        <div className="text-[11px] font-semibold text-emerald-400">Success</div>
+                      </div>
+                    </div>
+
+                    <div className={`px-4 py-2.5 rounded-xl border flex items-center gap-3 ${cardBg}`}>
+                      <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                        <Clock className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-base font-extrabold font-mono">{reportSummary.pendingCount}</div>
+                        <div className="text-[11px] font-semibold text-amber-400">Pending</div>
+                      </div>
+                    </div>
+
+                    <div className={`px-4 py-2.5 rounded-xl border flex items-center gap-3 ${cardBg}`}>
+                      <div className="w-8 h-8 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center">
+                        <AlertTriangle className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-base font-extrabold font-mono">{reportSummary.failedCount}</div>
+                        <div className="text-[11px] font-semibold text-rose-400">Failure</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Filter Card */}
+              <div className={`rounded-2xl border p-5 space-y-4 ${cardBg}`}>
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">Filter</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">From Date</label>
+                    <input
+                      type="date"
+                      value={reportFromDate}
+                      onChange={(e) => setReportFromDate(e.target.value)}
+                      className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">To Date</label>
+                    <input
+                      type="date"
+                      value={reportToDate}
+                      onChange={(e) => setReportToDate(e.target.value)}
+                      className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">
+                      {reportTab === 'ACCOUNT' ? 'Entry Type' : 'Status'}
+                    </label>
+                    <select
+                      value={reportStatusFilter}
+                      onChange={(e) => setReportStatusFilter(e.target.value)}
+                      className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                    >
+                      <option value="ALL">ALL</option>
+                      {reportTab === 'ACCOUNT' ? (
+                        <>
+                          <option value="CREDIT">CREDIT</option>
+                          <option value="DEBIT">DEBIT</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="SUCCESS">SUCCESS</option>
+                          <option value="PENDING">PENDING</option>
+                          <option value="FAILED">FAILED</option>
+                        </>
+                      )}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Number / Txn ID / UTR</label>
+                    <input
+                      value={reportSearchQuery}
+                      onChange={(e) => setReportSearchQuery(e.target.value)}
+                      placeholder="Search number, order ID or UTR..."
+                      className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => loadReportData(reportTab)}
+                    disabled={loadingReport}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    <Search className="w-3.5 h-3.5" /> {loadingReport ? 'SEARCHING...' : 'SEARCH'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportFromDate('');
+                      setReportToDate('');
+                      setReportStatusFilter('ALL');
+                      setReportSearchQuery('');
+                      loadReportData(reportTab, { from: '', to: '', status: 'ALL', q: '' });
+                    }}
+                    className={`px-4 py-2 rounded-xl border text-xs font-semibold ${
+                      dark ? 'border-white/10 hover:bg-white/5' : 'border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    Show All
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={exportActiveReport}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-bold"
+                  >
+                    <Download className="w-3.5 h-3.5" /> EXPORT EXCEL / CSV
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (reportRows.length === 0) {
+                        showToast('No records available to print', 'error');
+                        return;
+                      }
+                      window.print();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-indigo-500/40 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 text-xs font-bold"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> PRINT / PDF
+                  </button>
+                </div>
+              </div>
+
+              {/* Report Data Table */}
+              <div className={`rounded-2xl border p-5 space-y-4 ${cardBg}`}>
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <div className="flex items-center gap-2">
+                    <span>Show</span>
+                    <select
+                      value={reportPageSize}
+                      onChange={(e) => setReportPageSize(Number(e.target.value))}
+                      className={`rounded-lg border px-2 py-1 text-xs ${inputBg}`}
+                    >
+                      <option value={10}>10</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                    </select>
+                    <span>entries</span>
+                  </div>
+                  <div>Total Records: {reportRows.length}</div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  {reportTab === 'ACCOUNT' ? (
+                    <table className="w-full text-xs text-left">
+                      <thead className="text-slate-400 border-b border-white/10">
+                        <tr>
+                          <th className="pb-2.5">Payment Date</th>
+                          <th className="pb-2.5">Payment ID</th>
+                          <th className="pb-2.5">Transaction Type</th>
+                          <th className="pb-2.5">Description</th>
+                          <th className="pb-2.5 text-right">Credit Amount</th>
+                          <th className="pb-2.5 text-right">Debit Amount</th>
+                          <th className="pb-2.5 text-right">Balance</th>
+                          <th className="pb-2.5">Payment From</th>
+                          <th className="pb-2.5">Payment To</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {reportRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={9} className="py-8 text-center text-slate-400">
+                              No data available in table (Click &quot;Show All&quot; or adjust dates)
+                            </td>
+                          </tr>
+                        ) : (
+                          reportRows.slice(0, reportPageSize).map((r) => (
+                            <tr key={r.id}>
+                              <td className="py-2.5 text-slate-400 whitespace-nowrap">
+                                {new Date(r.date).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </td>
+                              <td className="py-2.5 font-mono text-sky-400">{r.paymentId}</td>
+                              <td className="py-2.5">
+                                <span
+                                  className={`inline-flex items-center gap-1 font-semibold ${
+                                    r.txnType === 'CREDIT' ? 'text-emerald-400' : 'text-rose-400'
+                                  }`}
+                                >
+                                  {r.txnType === 'CREDIT' ? (
+                                    <ArrowDownLeft className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <ArrowUpRight className="w-3.5 h-3.5" />
+                                  )}
+                                  {r.txnType}
+                                </span>
+                              </td>
+                              <td className="py-2.5">{r.description}</td>
+                              <td className="py-2.5 text-right font-mono text-emerald-400">
+                                {r.credit > 0 ? `+₹${r.credit.toFixed(2)}` : '—'}
+                              </td>
+                              <td className="py-2.5 text-right font-mono text-rose-400">
+                                {r.debit > 0 ? `-₹${r.debit.toFixed(2)}` : '—'}
+                              </td>
+                              <td className="py-2.5 text-right font-mono font-bold">₹{r.balance.toFixed(2)}</td>
+                              <td className="py-2.5 text-slate-400">{r.paymentFrom || '—'}</td>
+                              <td className="py-2.5 text-slate-300">{r.paymentTo || '—'}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <table className="w-full text-xs text-left">
+                      <thead className="text-slate-400 border-b border-white/10">
+                        <tr>
+                          <th className="pb-2.5">Sr No</th>
+                          <th className="pb-2.5">Order / Recharge ID</th>
+                          <th className="pb-2.5">Ref / UTR ID</th>
+                          <th className="pb-2.5">Date & Time</th>
+                          <th className="pb-2.5">Operator / Mode</th>
+                          <th className="pb-2.5">Number / Details</th>
+                          <th className="pb-2.5 text-right">Amount</th>
+                          <th className="pb-2.5 text-right">Comm.</th>
+                          <th className="pb-2.5">Status</th>
+                          <th className="pb-2.5 text-right">Complain</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {reportRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={10} className="py-8 text-center text-slate-400">
+                              No data available in table (Click &quot;Show All&quot; or adjust dates)
+                            </td>
+                          </tr>
+                        ) : (
+                          reportRows.slice(0, reportPageSize).map((r, idx) => (
+                            <tr key={r.id}>
+                              <td className="py-2.5 text-slate-400">{idx + 1}</td>
+                              <td className="py-2.5 font-mono font-semibold text-sky-400">{r.orderId}</td>
+                              <td className="py-2.5 font-mono text-slate-400">{r.refId}</td>
+                              <td className="py-2.5 text-slate-400 whitespace-nowrap">
+                                {new Date(r.date).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </td>
+                              <td className="py-2.5 font-semibold">{r.operator}</td>
+                              <td className="py-2.5 font-mono">{r.number}</td>
+                              <td className="py-2.5 text-right font-mono font-bold">₹{r.amount.toFixed(2)}</td>
+                              <td className="py-2.5 text-right font-mono text-emerald-400">
+                                {r.commission > 0 ? `+₹${r.commission.toFixed(2)}` : '₹0.00'}
+                              </td>
+                              <td className="py-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    r.status === 'SUCCESS'
+                                      ? 'bg-emerald-500/20 text-emerald-400'
+                                      : r.status === 'PENDING'
+                                      ? 'bg-amber-500/20 text-amber-400'
+                                      : 'bg-rose-500/20 text-rose-400'
+                                  }`}
+                                >
+                                  {r.status}
+                                </span>
+                              </td>
+                              <td className="py-2.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTicketForm((prev) => ({
+                                      ...prev,
+                                      transactionOrderId: r.orderId,
+                                    }));
+                                    setNav('HELPDESK');
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 font-semibold border border-rose-500/30"
+                                >
+                                  Complain
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
               </div>
             </div>
           )}

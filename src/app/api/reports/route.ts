@@ -34,11 +34,11 @@ export async function GET(req: Request) {
     if (toDate) dateFilter.lte = new Date(`${toDate}T23:59:59.999+05:30`);
     const hasDate = Boolean(fromDate || toDate);
 
-    // 1. ACCOUNT REPORT (Wallet Ledger)
+    // 1. ACCOUNT REPORT (Wallet Passbook Ledger with Payment From / To)
     if (type === 'ACCOUNT') {
       const ledgers = await prisma.walletLedger.findMany({
         where: {
-          userId: session.userId,
+          ...(session.role === 'SUPER_ADMIN' && query ? {} : { userId: session.userId }),
           ...(hasDate ? { createdAt: dateFilter } : {}),
           ...(status === 'CREDIT' || status === 'DEBIT' ? { type: status } : {}),
           ...(query
@@ -51,21 +51,29 @@ export async function GET(req: Request) {
             : {}),
         },
         orderBy: { createdAt: 'desc' },
-        take: 200,
+        take: 250,
+        include: {
+          user: { select: { userCode: true, fullName: true } },
+        },
       });
 
-      const rows = ledgers.map((l) => ({
-        id: l.id,
-        paymentId: l.referenceId || l.id.slice(-8).toUpperCase(),
-        date: l.createdAt,
-        txnType: l.type,
-        description: l.remark,
-        credit: l.type === 'CREDIT' ? Number(l.amount) : 0,
-        debit: l.type === 'DEBIT' ? Number(l.amount) : 0,
-        opening: Number(l.openingBalance),
-        balance: Number(l.closingBalance),
-        status: 'SUCCESS',
-      }));
+      const rows = ledgers.map((l) => {
+        const partnerLabel = `${l.user.fullName} (${l.user.userCode})`;
+        return {
+          id: l.id,
+          paymentId: l.referenceId || l.id.slice(-8).toUpperCase(),
+          date: l.createdAt,
+          txnType: l.type,
+          description: l.remark,
+          credit: l.type === 'CREDIT' ? Number(l.amount) : 0,
+          debit: l.type === 'DEBIT' ? Number(l.amount) : 0,
+          opening: Number(l.openingBalance),
+          balance: Number(l.closingBalance),
+          paymentFrom: l.type === 'CREDIT' ? 'MJ Pay / System' : partnerLabel,
+          paymentTo: l.type === 'CREDIT' ? partnerLabel : l.remark.slice(0, 32),
+          status: 'SUCCESS',
+        };
+      });
 
       return NextResponse.json({
         rows,
@@ -77,7 +85,7 @@ export async function GET(req: Request) {
       });
     }
 
-    // 2. PAYMENT GATEWAY REPORT (Wallet Top-Ups & UTR Load Requests)
+    // 2. PAYMENT GATEWAY REPORT (Wallet Top-Ups & Manual Bank UTR Requests)
     if (type === 'PG') {
       const validStatuses: FundRequestStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
       const mappedStatus =
@@ -105,7 +113,7 @@ export async function GET(req: Request) {
             : {}),
         },
         orderBy: { createdAt: 'desc' },
-        take: 200,
+        take: 250,
         include: {
           user: { select: { userCode: true, fullName: true } },
         },
@@ -164,24 +172,62 @@ export async function GET(req: Request) {
           : {}),
       },
       orderBy: { createdAt: 'desc' },
-      take: 200,
+      take: 250,
       include: {
         operator: { select: { name: true, code: true } },
+        user: { select: { userCode: true, fullName: true } },
       },
     });
 
-    const rows = txns.map((t) => ({
+    let rows = txns.map((t) => ({
       id: t.id,
       orderId: t.orderId,
       refId: t.operatorRefId || t.providerTxnId || '—',
       date: t.createdAt,
       operator: t.operator?.name || t.category,
-      number: t.customerNumber,
+      number:
+        session.role === 'SUPER_ADMIN'
+          ? `${t.customerNumber} (${t.user.userCode})`
+          : t.customerNumber,
       amount: Number(t.amount),
       commission: Number(t.commission),
       debitAmount: Number(t.netDebit),
       status: t.status,
     }));
+
+    // Fallback for MOVE_TO_BANK / EPOS: include Settlement/Bank/Transfer ledger entries if no PAYOUT_SETTLEMENT txn exists
+    if ((type === 'MOVE_TO_BANK' || type === 'EPOS') && rows.length === 0) {
+      const settlementLedgers = await prisma.walletLedger.findMany({
+        where: {
+          ...(session.role === 'SUPER_ADMIN' ? {} : { userId: session.userId }),
+          ...(hasDate ? { createdAt: dateFilter } : {}),
+          OR: [
+            { remark: { contains: 'Settlement', mode: 'insensitive' } },
+            { remark: { contains: 'Bank', mode: 'insensitive' } },
+            { remark: { contains: 'Transfer', mode: 'insensitive' } },
+            { remark: { contains: 'AEPS', mode: 'insensitive' } },
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        include: {
+          user: { select: { userCode: true, fullName: true } },
+        },
+      });
+
+      rows = settlementLedgers.map((l) => ({
+        id: l.id,
+        orderId: l.referenceId || l.id.slice(-8).toUpperCase(),
+        refId: l.referenceId || 'LEDGER',
+        date: l.createdAt,
+        operator: type === 'MOVE_TO_BANK' ? 'Settlement / Bank Payout' : 'EPOS / AEPS Settlement',
+        number: `${l.user.fullName} (${l.user.userCode})`,
+        amount: Number(l.amount),
+        commission: 0,
+        debitAmount: Number(l.amount),
+        status: 'SUCCESS',
+      }));
+    }
 
     return NextResponse.json({
       rows,
