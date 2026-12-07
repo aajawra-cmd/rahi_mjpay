@@ -34,11 +34,11 @@ export async function GET(req: Request) {
     if (toDate) dateFilter.lte = new Date(`${toDate}T23:59:59.999+05:30`);
     const hasDate = Boolean(fromDate || toDate);
 
-    // 1. ACCOUNT REPORT (Wallet Passbook Ledger with Payment From / To)
+    // 1. ACCOUNT REPORT (Wallet Passbook Ledger + Linked Transaction Status)
     if (type === 'ACCOUNT') {
       const ledgers = await prisma.walletLedger.findMany({
         where: {
-          ...(session.role === 'SUPER_ADMIN' && query ? {} : { userId: session.userId }),
+          ...(session.role === 'SUPER_ADMIN' ? {} : { userId: session.userId }),
           ...(hasDate ? { createdAt: dateFilter } : {}),
           ...(status === 'CREDIT' || status === 'DEBIT' ? { type: status } : {}),
           ...(query
@@ -57,8 +57,23 @@ export async function GET(req: Request) {
         },
       });
 
+      const refIds = ledgers
+        .map((l) => l.referenceId)
+        .filter((x): x is string => Boolean(x));
+
+      const linkedTxns =
+        refIds.length > 0
+          ? await prisma.transaction.findMany({
+              where: { orderId: { in: refIds } },
+              select: { orderId: true, status: true },
+            })
+          : [];
+
+      const txnStatusMap = new Map(linkedTxns.map((t) => [t.orderId, t.status]));
+
       const rows = ledgers.map((l) => {
         const partnerLabel = `${l.user.fullName} (${l.user.userCode})`;
+        const liveStatus = (l.referenceId && txnStatusMap.get(l.referenceId)) || 'SUCCESS';
         return {
           id: l.id,
           paymentId: l.referenceId || l.id.slice(-8).toUpperCase(),
@@ -71,16 +86,16 @@ export async function GET(req: Request) {
           balance: Number(l.closingBalance),
           paymentFrom: l.type === 'CREDIT' ? 'MJ Pay / System' : partnerLabel,
           paymentTo: l.type === 'CREDIT' ? partnerLabel : l.remark.slice(0, 32),
-          status: 'SUCCESS',
+          status: liveStatus,
         };
       });
 
       return NextResponse.json({
         rows,
         summary: {
-          successCount: rows.length,
-          pendingCount: 0,
-          failedCount: 0,
+          successCount: rows.filter((x) => x.status === 'SUCCESS').length,
+          pendingCount: rows.filter((x) => x.status === 'PENDING').length,
+          failedCount: rows.filter((x) => x.status === 'FAILED' || x.status === 'REFUNDED').length,
         },
       });
     }
@@ -195,7 +210,6 @@ export async function GET(req: Request) {
       status: t.status,
     }));
 
-    // Fallback for MOVE_TO_BANK / EPOS: include Settlement/Bank/Transfer ledger entries if no PAYOUT_SETTLEMENT txn exists
     if ((type === 'MOVE_TO_BANK' || type === 'EPOS') && rows.length === 0) {
       const settlementLedgers = await prisma.walletLedger.findMany({
         where: {
@@ -240,5 +254,84 @@ export async function GET(req: Request) {
   } catch (err) {
     console.error('Reports API error:', err);
     return NextResponse.json({ error: 'Failed to load report data' }, { status: 500 });
+  }
+}
+
+// PATCH: Super Admin updates PENDING transaction on network failure -> SUCCESS or FAILED (auto-refunds wallet)
+export async function PATCH(req: Request) {
+  try {
+    const session = getSessionUser();
+    if (!session || session.role !== 'SUPER_ADMIN') {
+      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
+    }
+
+    const { transactionId, newStatus, operatorRefId } = await req.json();
+    if (!transactionId || !['SUCCESS', 'FAILED'].includes(newStatus)) {
+      return NextResponse.json({ error: 'Valid transactionId and status (SUCCESS/FAILED) required' }, { status: 400 });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const txn = await tx.transaction.findUnique({
+        where: { id: String(transactionId) },
+        include: { user: { include: { wallet: true } } },
+      });
+
+      if (!txn) {
+        throw new Error('Transaction not found');
+      }
+      if (txn.status !== 'PENDING') {
+        throw new Error(`Transaction is already marked as ${txn.status}`);
+      }
+
+      if (newStatus === 'SUCCESS') {
+        return tx.transaction.update({
+          where: { id: txn.id },
+          data: {
+            status: 'SUCCESS',
+            operatorRefId: operatorRefId ? String(operatorRefId).trim() : txn.operatorRefId || `MANUAL-${Date.now().toString().slice(-6)}`,
+          },
+        });
+      }
+
+      // If FAILED due to network failure -> Refund netDebit back to partner's Main Wallet & log in Account Report
+      const wallet = txn.user.wallet;
+      if (!wallet) {
+        throw new Error('Partner wallet not found for refund');
+      }
+
+      const opening = Number(wallet.mainBalance);
+      const refundAmt = Number(txn.netDebit);
+      const closing = Number((opening + refundAmt).toFixed(2));
+
+      await tx.wallet.update({
+        where: { id: wallet.id },
+        data: { mainBalance: closing },
+      });
+
+      await tx.walletLedger.create({
+        data: {
+          userId: txn.userId,
+          type: 'CREDIT',
+          amount: refundAmt,
+          openingBalance: opening,
+          closingBalance: closing,
+          referenceId: txn.orderId,
+          remark: `Refund: Network Failure (${txn.orderId})`,
+        },
+      });
+
+      return tx.transaction.update({
+        where: { id: txn.id },
+        data: {
+          status: 'FAILED',
+          operatorRefId: operatorRefId ? String(operatorRefId).trim() : 'NETWORK_FAILED_REFUNDED',
+        },
+      });
+    });
+
+    return NextResponse.json({ success: true, transaction: result });
+  } catch (err: any) {
+    console.error('Update txn status error:', err);
+    return NextResponse.json({ error: err?.message || 'Failed to update transaction status' }, { status: 400 });
   }
 }

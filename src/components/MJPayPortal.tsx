@@ -2274,28 +2274,29 @@ export default function MJPayPortal() {
                     <table className="w-full text-xs text-left">
                       <thead className="text-slate-400 border-b border-white/10">
                         <tr>
-                          <th className="pb-2.5">Payment Date</th>
-                          <th className="pb-2.5">Payment ID</th>
-                          <th className="pb-2.5">Transaction Type</th>
-                          <th className="pb-2.5">Description</th>
-                          <th className="pb-2.5 text-right">Credit Amount</th>
-                          <th className="pb-2.5 text-right">Debit Amount</th>
-                          <th className="pb-2.5 text-right">Balance</th>
-                          <th className="pb-2.5">Payment From</th>
-                          <th className="pb-2.5">Payment To</th>
+                          <th className="py-2.5 px-3">Payment Date</th>
+                          <th className="py-2.5 px-3">Payment ID</th>
+                          <th className="py-2.5 px-3">Transaction Type</th>
+                          <th className="py-2.5 px-3">Description</th>
+                          <th className="py-2.5 px-3 text-right">Credit Amount</th>
+                          <th className="py-2.5 px-3 text-right">Debit Amount</th>
+                          <th className="py-2.5 px-3 text-right">Balance</th>
+                          <th className="py-2.5 px-3">Payment From</th>
+                          <th className="py-2.5 px-3">Payment To</th>
+                          <th className="py-2.5 px-3">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
                         {reportRows.length === 0 ? (
                           <tr>
-                            <td colSpan={9} className="py-8 text-center text-slate-400">
+                            <td colSpan={10} className="py-8 text-center text-slate-400">
                               No data available in table (Click &quot;Show All&quot; or adjust dates)
                             </td>
                           </tr>
                         ) : (
                           reportRows.slice(0, reportPageSize).map((r) => (
                             <tr key={r.id}>
-                              <td className="py-2.5 text-slate-400 whitespace-nowrap">
+                              <td className="py-2.5 px-3 text-slate-400 whitespace-nowrap">
                                 {new Date(r.date).toLocaleString('en-IN', {
                                   day: '2-digit',
                                   month: 'short',
@@ -2304,8 +2305,8 @@ export default function MJPayPortal() {
                                   minute: '2-digit',
                                 })}
                               </td>
-                              <td className="py-2.5 font-mono text-sky-400">{r.paymentId}</td>
-                              <td className="py-2.5">
+                              <td className="py-2.5 px-3 font-mono text-sky-400">{r.paymentId}</td>
+                              <td className="py-2.5 px-3">
                                 <span
                                   className={`inline-flex items-center gap-1 font-semibold ${
                                     r.txnType === 'CREDIT' ? 'text-emerald-400' : 'text-rose-400'
@@ -2319,16 +2320,33 @@ export default function MJPayPortal() {
                                   {r.txnType}
                                 </span>
                               </td>
-                              <td className="py-2.5">{r.description}</td>
-                              <td className="py-2.5 text-right font-mono text-emerald-400">
+                              <td className="py-2.5 px-3">{r.description}</td>
+                              <td className="py-2.5 px-3 text-right font-mono text-emerald-400 whitespace-nowrap">
                                 {r.credit > 0 ? `+₹${r.credit.toFixed(2)}` : '—'}
                               </td>
-                              <td className="py-2.5 text-right font-mono text-rose-400">
+                              <td className="py-2.5 px-3 text-right font-mono text-rose-400 whitespace-nowrap">
                                 {r.debit > 0 ? `-₹${r.debit.toFixed(2)}` : '—'}
                               </td>
-                              <td className="py-2.5 text-right font-mono font-bold">₹{r.balance.toFixed(2)}</td>
-                              <td className="py-2.5 text-slate-400">{r.paymentFrom || '—'}</td>
-                              <td className="py-2.5 text-slate-300">{r.paymentTo || '—'}</td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
+                                ₹{Number(r.balance || 0).toFixed(2)}
+                              </td>
+                              <td className="py-2.5 px-3 text-slate-400 whitespace-nowrap">{r.paymentFrom || '—'}</td>
+                              <td className="py-2.5 px-3 text-slate-500 dark:text-slate-300 whitespace-nowrap">
+                                {r.paymentTo || '—'}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    r.status === 'SUCCESS'
+                                      ? 'bg-emerald-500/20 text-emerald-400'
+                                      : r.status === 'PENDING'
+                                      ? 'bg-amber-500/20 text-amber-400'
+                                      : 'bg-rose-500/20 text-rose-400'
+                                  }`}
+                                >
+                                  {r.status || 'SUCCESS'}
+                                </span>
+                              </td>
                             </tr>
                           ))
                         )}
@@ -2390,20 +2408,67 @@ export default function MJPayPortal() {
                                   {r.status}
                                 </span>
                               </td>
-                              <td className="py-2.5 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setTicketForm((prev) => ({
-                                      ...prev,
-                                      transactionOrderId: r.orderId,
-                                    }));
-                                    setNav('HELPDESK');
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 font-semibold border border-rose-500/30"
-                                >
-                                  Complain
-                                </button>
+                              <td className="py-2.5 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1.5 justify-end">
+                                  {role === 'SUPER_ADMIN' && r.status === 'PENDING' && reportTab !== 'PG' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          const res = await fetch('/api/reports', {
+                                            method: 'PATCH',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ transactionId: r.id, newStatus: 'SUCCESS' }),
+                                          });
+                                          const data = await res.json();
+                                          if (!res.ok) {
+                                            showToast(data.error || 'Update failed', 'error');
+                                            return;
+                                          }
+                                          showToast(`${r.orderId} marked SUCCESS!`);
+                                          loadReportData(reportTab);
+                                        }}
+                                        className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                                      >
+                                        Success
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          const res = await fetch('/api/reports', {
+                                            method: 'PATCH',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ transactionId: r.id, newStatus: 'FAILED' }),
+                                          });
+                                          const data = await res.json();
+                                          if (!res.ok) {
+                                            showToast(data.error || 'Refund failed', 'error');
+                                            return;
+                                          }
+                                          showToast(`${r.orderId} marked FAILED & refunded to wallet!`);
+                                          await Promise.all([loadReportData(reportTab), loadDashboardData()]);
+                                        }}
+                                        className="px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold"
+                                      >
+                                        Fail & Refund
+                                      </button>
+                                    </>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setTicketForm((prev) => ({
+                                        ...prev,
+                                        transactionOrderId: r.orderId,
+                                      }));
+                                      setNav('HELPDESK');
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 font-semibold border border-rose-500/30"
+                                  >
+                                    Complain
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           ))
