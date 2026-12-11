@@ -230,6 +230,17 @@ export default function MJPayPortal() {
 
   const [dmtBeneficiary, setDmtBeneficiary] = useState('Sanofar Jawrawala • HDFC0001245');
   const [dmtAmt, setDmtAmt] = useState('5000');
+  // Travel Hub Booking State
+  const [travelForm, setTravelForm] = useState({
+    mode: 'IRCTC' as 'IRCTC' | 'FLIGHT' | 'BUS',
+    origin: 'Ahmedabad (ADI)',
+    destination: 'Mumbai Central (MMCT)',
+    journeyDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    passengerName: '',
+    passengerPhone: '',
+    travelClass: '3A • AC 3 Tier',
+    amount: '1250',
+  });
 
   // Wallet Manual UTR
   const [usedUtrs, setUsedUtrs] = useState<string[]>(['433519820112']);
@@ -934,6 +945,99 @@ export default function MJPayPortal() {
       ]);
       showToast(`IMPS ₹${amt} sent successfully! UTR: IMPS${Math.floor(10000000 + Math.random() * 90000000)}`);
     });
+  };
+
+  const executeTravelBooking = () => {
+    const amt = parseFloat(travelForm.amount);
+    const cleanPhone = travelForm.passengerPhone.replace(/\D/g, '');
+    if (!travelForm.origin.trim() || !travelForm.destination.trim() || !travelForm.passengerName.trim()) {
+      showToast('Enter origin, destination, and passenger name', 'error');
+      return;
+    }
+    if (cleanPhone.length !== 10) {
+      showToast('Enter valid 10-digit passenger mobile number', 'error');
+      return;
+    }
+    if (isNaN(amt) || amt < 50) {
+      showToast('Enter valid ticket fare (minimum ₹50)', 'error');
+      return;
+    }
+    if (amt > mainBalance) {
+      showToast('Insufficient Main Wallet balance for ticket fare', 'error');
+      return;
+    }
+
+    const modeLabel =
+      travelForm.mode === 'IRCTC'
+        ? 'IRCTC Rail'
+        : travelForm.mode === 'FLIGHT'
+        ? 'Flight Booking'
+        : 'Bus Ticket';
+
+    requestTpin(
+      `${modeLabel}: ${travelForm.origin} → ${travelForm.destination} • ₹${amt.toFixed(2)}`,
+      async (pin) => {
+        if (dbUserId) {
+          try {
+            const res = await fetch('/api/travel', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...travelForm,
+                passengerPhone: cleanPhone,
+                amount: amt,
+                tpin: pin,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              showToast(data.error || 'Travel booking failed', 'error');
+              return;
+            }
+            showToast(`Booked! PNR: ${data.pnr} | Order: ${data.orderId} (+₹${data.commission} comm)`);
+            setTravelForm((prev) => ({ ...prev, passengerName: '', passengerPhone: '' }));
+            await loadDashboardData();
+            return;
+          } catch {
+            showToast('Network error calling /api/travel', 'error');
+            return;
+          }
+        }
+
+        if (pin !== '1234') {
+          showToast('Invalid T-PIN! Use demo T-PIN: 1234', 'error');
+          return;
+        }
+        const rate = travelForm.mode === 'IRCTC' ? 0.015 : travelForm.mode === 'FLIGHT' ? 0.02 : 0.03;
+        const cap = travelForm.mode === 'IRCTC' ? 40 : travelForm.mode === 'FLIGHT' ? 350 : 120;
+        const netComm = +(Math.min(cap, amt * rate) * 0.95).toFixed(2);
+        const opening = mainBalance;
+        const afterDebit = +(opening - amt).toFixed(2);
+        const closing = +(afterDebit + netComm).toFixed(2);
+        const pnr = `${travelForm.mode === 'IRCTC' ? 'PNR' : travelForm.mode === 'FLIGHT' ? 'FLT' : 'BUS'}${Math.floor(1000000 + Math.random() * 9000000)}`;
+
+        setMainBalance(closing);
+        const newTxn: TxnRow = {
+          id: `TRV${Math.floor(100000 + Math.random() * 900000)}`,
+          date: 'Just now',
+          service: 'TRAVEL',
+          operator: `${modeLabel} (${pnr})`,
+          number: `${travelForm.origin} → ${travelForm.destination} • ${travelForm.passengerName}`,
+          amount: amt,
+          commission: netComm,
+          status: 'SUCCESS',
+          provider: `TRAVEL_${travelForm.mode}`,
+        };
+        setTxns((prev) => [newTxn, ...prev]);
+        setLedger((prev) => [
+          { id: `LDG-${Date.now().toString().slice(-4)}`, time: 'Just now', type: 'CREDIT', amount: netComm, opening: afterDebit, closing, remark: `Travel Commission: ${modeLabel} (${pnr})` },
+          { id: `LDG-${(Date.now() - 1).toString().slice(-4)}`, time: 'Just now', type: 'DEBIT', amount: amt, opening, closing: afterDebit, remark: `${modeLabel}: ${travelForm.origin} → ${travelForm.destination}` },
+          ...prev,
+        ]);
+        setTravelForm((prev) => ({ ...prev, passengerName: '', passengerPhone: '' }));
+        showToast(`Booked! PNR: ${pnr} (+₹${netComm} comm)`);
+      }
+    );
   };
 
   const submitManualUtr = async (e: React.FormEvent) => {
@@ -2186,17 +2290,251 @@ export default function MJPayPortal() {
           )}
 
           {nav === 'TRAVEL' && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {['IRCTC Rail Booking', 'Domestic & International Flights', 'Bus & Hotel Packages'].map((title) => (
-                <div key={title} className={`rounded-2xl border p-6 ${cardBg}`}>
-                  <Plane className="w-6 h-6 text-sky-400 mb-3" />
-                  <h3 className="font-bold mb-1">{title}</h3>
-                  <p className="text-xs text-slate-400 mb-4">Authorized B2B Travel Agent Desk with instant PNR & GST Invoice.</p>
-                  <button onClick={() => showToast(`Launching ${title} module...`)} className="px-4 py-2 rounded-xl bg-sky-500/15 text-sky-400 text-xs font-semibold">
-                    Open Desk
+            <div className="space-y-6">
+              {/* Travel Mode Selector Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[
+                  {
+                    mode: 'IRCTC' as const,
+                    title: 'IRCTC Rail Booking',
+                    sub: '1.5% Instant Agent Comm (up to ₹40)',
+                    defaultOrigin: 'Ahmedabad (ADI)',
+                    defaultDest: 'Mumbai Central (MMCT)',
+                    defaultClass: '3A • AC 3 Tier',
+                    defaultFare: '1250',
+                  },
+                  {
+                    mode: 'FLIGHT' as const,
+                    title: 'Domestic & International Flights',
+                    sub: '2.0% Instant Agent Comm (up to ₹350)',
+                    defaultOrigin: 'Ahmedabad (AMD)',
+                    defaultDest: 'Delhi (DEL)',
+                    defaultClass: 'Economy • Cabin + 15kg',
+                    defaultFare: '4850',
+                  },
+                  {
+                    mode: 'BUS' as const,
+                    title: 'Bus & Volvo Sleeper',
+                    sub: '3.0% Instant Agent Comm (up to ₹120)',
+                    defaultOrigin: 'Ahmedabad (Paldi)',
+                    defaultDest: 'Udaipur',
+                    defaultClass: 'AC Sleeper (2+1)',
+                    defaultFare: '750',
+                  },
+                ].map((card) => {
+                  const selected = travelForm.mode === card.mode;
+                  return (
+                    <button
+                      key={card.mode}
+                      type="button"
+                      onClick={() =>
+                        setTravelForm((prev) => ({
+                          ...prev,
+                          mode: card.mode,
+                          origin: card.defaultOrigin,
+                          destination: card.defaultDest,
+                          travelClass: card.defaultClass,
+                          amount: card.defaultFare,
+                        }))
+                      }
+                      className={`rounded-2xl border p-5 text-left transition ${
+                        selected
+                          ? 'border-sky-400 bg-sky-500/15 shadow-lg shadow-sky-500/10'
+                          : `${cardBg} hover:border-sky-400/40`
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <Plane className={`w-6 h-6 ${selected ? 'text-sky-400' : 'text-slate-400'}`} />
+                        {selected && (
+                          <span className="px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-bold">
+                            ACTIVE DESK
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-bold text-sm">{card.title}</h3>
+                      <p className="text-xs text-slate-400 mt-1">{card.sub}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Booking Form + Recent Travel PNR Table */}
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                <div className={`lg:col-span-2 rounded-2xl border p-6 space-y-4 ${cardBg}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-bold">
+                      {travelForm.mode === 'IRCTC'
+                        ? 'IRCTC Ticket Desk'
+                        : travelForm.mode === 'FLIGHT'
+                        ? 'Flight Ticket Desk'
+                        : 'Bus Ticket Desk'}
+                    </h2>
+                    <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-400 font-mono text-xs font-bold border border-sky-500/25">
+                      Main: ₹{mainBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">From (Origin) *</label>
+                      <input
+                        value={travelForm.origin}
+                        onChange={(e) => setTravelForm({ ...travelForm, origin: e.target.value })}
+                        placeholder="Ahmedabad (ADI)"
+                        className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">To (Destination) *</label>
+                      <input
+                        value={travelForm.destination}
+                        onChange={(e) => setTravelForm({ ...travelForm, destination: e.target.value })}
+                        placeholder="Mumbai (MMCT)"
+                        className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Journey Date *</label>
+                      <input
+                        type="date"
+                        value={travelForm.journeyDate}
+                        onChange={(e) => setTravelForm({ ...travelForm, journeyDate: e.target.value })}
+                        className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Class / Coach *</label>
+                      <input
+                        value={travelForm.travelClass}
+                        onChange={(e) => setTravelForm({ ...travelForm, travelClass: e.target.value })}
+                        placeholder="3A / Economy / Sleeper"
+                        className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Passenger Name *</label>
+                      <input
+                        value={travelForm.passengerName}
+                        onChange={(e) => setTravelForm({ ...travelForm, passengerName: e.target.value })}
+                        placeholder="Full Name"
+                        className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Passenger Mobile *</label>
+                      <input
+                        maxLength={10}
+                        inputMode="numeric"
+                        value={travelForm.passengerPhone}
+                        onChange={(e) =>
+                          setTravelForm({ ...travelForm, passengerPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })
+                        }
+                        placeholder="10-digit Mobile"
+                        className={`w-full rounded-xl border px-3 py-2 text-xs font-mono ${inputBg}`}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Total Ticket Fare (₹) *</label>
+                    <input
+                      type="number"
+                      min={50}
+                      value={travelForm.amount}
+                      onChange={(e) => setTravelForm({ ...travelForm, amount: e.target.value })}
+                      placeholder="1250"
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono ${inputBg}`}
+                    />
+                    {(() => {
+                      const fare = parseFloat(travelForm.amount) || 0;
+                      const rate = travelForm.mode === 'IRCTC' ? 0.015 : travelForm.mode === 'FLIGHT' ? 0.02 : 0.03;
+                      const cap = travelForm.mode === 'IRCTC' ? 40 : travelForm.mode === 'FLIGHT' ? 350 : 120;
+                      const estComm = +(Math.min(cap, fare * rate) * 0.95).toFixed(2);
+                      return (
+                        <div className="text-[11px] text-slate-400 mt-1.5">
+                          Instant Agent Commission (net 5% TDS):{' '}
+                          <strong className="text-emerald-400">+₹{estComm.toFixed(2)}</strong> • Net Wallet Cost:{' '}
+                          <strong className="text-sky-400">₹{Math.max(0, fare - estComm).toFixed(2)}</strong>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={executeTravelBooking}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:opacity-95 text-white font-semibold text-sm"
+                  >
+                    Book Ticket & Generate PNR (T-PIN)
                   </button>
                 </div>
-              ))}
+
+                {/* Recent Travel Bookings */}
+                <div className={`lg:col-span-3 rounded-2xl border p-6 ${cardBg}`}>
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <h3 className="font-bold text-base">Recent Travel Bookings & PNR</h3>
+                      <p className="text-xs text-slate-400">Instant GST-ready customer ticket receipts</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={loadDashboardData}
+                      className="text-xs text-sky-400 flex items-center gap-1 hover:underline"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="text-slate-400 border-b border-white/10">
+                        <tr>
+                          <th className="py-2.5 px-2">Booking ID</th>
+                          <th className="py-2.5 px-2">Mode</th>
+                          <th className="py-2.5 px-2">Route & Passenger</th>
+                          <th className="py-2.5 px-2 text-right">Fare</th>
+                          <th className="py-2.5 px-2 text-right">Comm.</th>
+                          <th className="py-2.5 px-2 text-right">Ticket</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {txns.filter((t) => t.provider?.startsWith('TRAVEL_') || t.id?.startsWith('TRV')).length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-8 text-center text-slate-400">
+                              No travel bookings yet. Issue your first IRCTC, Flight, or Bus ticket on the left.
+                            </td>
+                          </tr>
+                        ) : (
+                          txns
+                            .filter((t) => t.provider?.startsWith('TRAVEL_') || t.id?.startsWith('TRV'))
+                            .map((t) => (
+                              <tr key={t.id}>
+                                <td className="py-2.5 px-2 font-mono font-semibold text-sky-400 whitespace-nowrap">{t.id}</td>
+                                <td className="py-2.5 px-2 font-semibold whitespace-nowrap">
+                                  {t.provider.replace('TRAVEL_', '')}
+                                </td>
+                                <td className="py-2.5 px-2">{t.number}</td>
+                                <td className="py-2.5 px-2 text-right font-mono font-bold whitespace-nowrap">₹{t.amount}</td>
+                                <td className="py-2.5 px-2 text-right font-mono text-emerald-400 whitespace-nowrap">
+                                  +₹{t.commission.toFixed(2)}
+                                </td>
+                                <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setReceiptTxn(t)}
+                                    className="text-sky-400 hover:underline inline-flex items-center gap-1 font-semibold"
+                                  >
+                                    <Printer className="w-3.5 h-3.5" /> Print
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
