@@ -145,6 +145,8 @@ export async function GET(req: Request) {
                   { utrNumber: { contains: query, mode: 'insensitive' } },
                   { pgOrderId: { contains: query, mode: 'insensitive' } },
                   { remark: { contains: query, mode: 'insensitive' } },
+                  { user: { userCode: { contains: query, mode: 'insensitive' } } },
+                  { user: { fullName: { contains: query, mode: 'insensitive' } } },
                 ],
               }
             : {}),
@@ -152,7 +154,7 @@ export async function GET(req: Request) {
         orderBy: { createdAt: 'desc' },
         take: 250,
         include: {
-          user: { select: { userCode: true, fullName: true } },
+          user: { select: { userCode: true, fullName: true, role: true, phone: true } },
         },
       });
 
@@ -160,9 +162,13 @@ export async function GET(req: Request) {
         id: r.id,
         orderId: r.pgOrderId || r.utrNumber || r.id.slice(-8).toUpperCase(),
         refId: r.utrNumber || '—',
+        accountCode: r.user?.userCode || '—',
+        accountName: r.user?.fullName || 'Partner',
+        accountRole: r.user?.role || '',
+        accountPhone: r.user?.phone || '',
         date: r.createdAt,
         operator: r.mode.replace(/_/g, ' '),
-        number: r.user ? `${r.user.fullName} (${r.user.userCode})` : 'Main Wallet',
+        number: r.remark || 'Wallet Top-Up',
         amount: Number(r.amount),
         commission: 0,
         debitAmount: Number(r.amount),
@@ -204,6 +210,8 @@ export async function GET(req: Request) {
                 { orderId: { contains: query, mode: 'insensitive' } },
                 { customerNumber: { contains: query, mode: 'insensitive' } },
                 { operatorRefId: { contains: query, mode: 'insensitive' } },
+                { user: { userCode: { contains: query, mode: 'insensitive' } } },
+                { user: { fullName: { contains: query, mode: 'insensitive' } } },
               ],
             }
           : {}),
@@ -212,7 +220,7 @@ export async function GET(req: Request) {
       take: 250,
       include: {
         operator: { select: { name: true, code: true } },
-        user: { select: { userCode: true, fullName: true } },
+        user: { select: { userCode: true, fullName: true, role: true, phone: true } },
       },
     });
 
@@ -220,12 +228,13 @@ export async function GET(req: Request) {
       id: t.id,
       orderId: t.orderId,
       refId: t.operatorRefId || t.providerTxnId || '—',
+      accountCode: t.user.userCode,
+      accountName: t.user.fullName,
+      accountRole: t.user.role,
+      accountPhone: t.user.phone,
       date: t.createdAt,
       operator: t.operator?.name || t.category,
-      number:
-        session.role === 'SUPER_ADMIN'
-          ? `${t.customerNumber} (${t.user.userCode})`
-          : t.customerNumber,
+      number: t.customerNumber,
       amount: Number(t.amount),
       commission: Number(t.commission),
       debitAmount: Number(t.netDebit),
@@ -237,17 +246,31 @@ export async function GET(req: Request) {
         where: {
           ...(session.role === 'SUPER_ADMIN' ? {} : { userId: session.userId }),
           ...(hasDate ? { createdAt: dateFilter } : {}),
-          OR: [
-            { remark: { contains: 'Settlement', mode: 'insensitive' } },
-            { remark: { contains: 'Bank', mode: 'insensitive' } },
-            { remark: { contains: 'Transfer', mode: 'insensitive' } },
-            { remark: { contains: 'AEPS', mode: 'insensitive' } },
+          ...(query
+            ? {
+                OR: [
+                  { remark: { contains: query, mode: 'insensitive' } },
+                  { referenceId: { contains: query, mode: 'insensitive' } },
+                  { user: { userCode: { contains: query, mode: 'insensitive' } } },
+                  { user: { fullName: { contains: query, mode: 'insensitive' } } },
+                ],
+              }
+            : {}),
+          AND: [
+            {
+              OR: [
+                { remark: { contains: 'Settlement', mode: 'insensitive' } },
+                { remark: { contains: 'Bank', mode: 'insensitive' } },
+                { remark: { contains: 'Transfer', mode: 'insensitive' } },
+                { remark: { contains: 'AEPS', mode: 'insensitive' } },
+              ],
+            },
           ],
         },
         orderBy: { createdAt: 'desc' },
         take: 100,
         include: {
-          user: { select: { userCode: true, fullName: true } },
+          user: { select: { userCode: true, fullName: true, role: true, phone: true } },
         },
       });
 
@@ -255,9 +278,13 @@ export async function GET(req: Request) {
         id: l.id,
         orderId: l.referenceId || l.id.slice(-8).toUpperCase(),
         refId: l.referenceId || 'LEDGER',
+        accountCode: l.user.userCode,
+        accountName: l.user.fullName,
+        accountRole: l.user.role,
+        accountPhone: l.user.phone,
         date: l.createdAt,
         operator: type === 'MOVE_TO_BANK' ? 'Settlement / Bank Payout' : 'EPOS / AEPS Settlement',
-        number: `${l.user.fullName} (${l.user.userCode})`,
+        number: l.remark,
         amount: Number(l.amount),
         commission: 0,
         debitAmount: Number(l.amount),

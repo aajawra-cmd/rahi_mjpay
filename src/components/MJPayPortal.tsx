@@ -533,6 +533,13 @@ export default function MJPayPortal() {
     const formatted = reportRows.map((r, idx) => ({
       'Sr No': idx + 1,
       'Order / Recharge ID': r.orderId,
+      ...(role === 'SUPER_ADMIN'
+        ? {
+            'Account ID': r.accountCode || '—',
+            'Account Holder': r.accountName || '—',
+            'Account Role': r.accountRole || '—',
+          }
+        : {}),
       'Ref / UTR ID': r.refId,
       'Date & Time': new Date(r.date).toLocaleString('en-IN'),
       'Operator / Mode': r.operator,
@@ -2377,32 +2384,53 @@ export default function MJPayPortal() {
                     <table className="w-full text-xs text-left">
                       <thead className="text-slate-400 border-b border-white/10">
                         <tr>
-                          <th className="pb-2.5">Sr No</th>
-                          <th className="pb-2.5">Order / Recharge ID</th>
-                          <th className="pb-2.5">Ref / UTR ID</th>
-                          <th className="pb-2.5">Date & Time</th>
-                          <th className="pb-2.5">Operator / Mode</th>
-                          <th className="pb-2.5">Number / Details</th>
-                          <th className="pb-2.5 text-right">Amount</th>
-                          <th className="pb-2.5 text-right">Comm.</th>
-                          <th className="pb-2.5">Status</th>
-                          <th className="pb-2.5 text-right">Complain</th>
+                          <th className="py-2.5 px-3">Sr No</th>
+                          <th className="py-2.5 px-3">Order / Recharge ID</th>
+                          {role === 'SUPER_ADMIN' && <th className="py-2.5 px-3">Account ID</th>}
+                          <th className="py-2.5 px-3">Ref / UTR ID</th>
+                          <th className="py-2.5 px-3">Date & Time</th>
+                          <th className="py-2.5 px-3">Operator / Mode</th>
+                          <th className="py-2.5 px-3">Number / Details</th>
+                          <th className="py-2.5 px-3 text-right">Amount</th>
+                          <th className="py-2.5 px-3 text-right">Comm.</th>
+                          <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3 text-right">Complain</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
                         {reportRows.length === 0 ? (
                           <tr>
-                            <td colSpan={10} className="py-8 text-center text-slate-400">
+                            <td colSpan={role === 'SUPER_ADMIN' ? 11 : 10} className="py-8 text-center text-slate-400">
                               No data available in table (Click &quot;Show All&quot; or adjust dates)
                             </td>
                           </tr>
                         ) : (
                           reportRows.slice(0, reportPageSize).map((r, idx) => (
                             <tr key={r.id}>
-                              <td className="py-2.5 text-slate-400">{idx + 1}</td>
-                              <td className="py-2.5 font-mono font-semibold text-sky-400">{r.orderId}</td>
-                              <td className="py-2.5 font-mono text-slate-400">{r.refId}</td>
-                              <td className="py-2.5 text-slate-400 whitespace-nowrap">
+                              <td className="py-2.5 px-3 text-slate-400">{idx + 1}</td>
+                              <td className="py-2.5 px-3 font-mono font-semibold text-sky-400 whitespace-nowrap">
+                                {r.orderId}
+                              </td>
+                              {role === 'SUPER_ADMIN' && (
+                                <td className="py-2.5 px-3 whitespace-nowrap">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono font-bold text-indigo-400">{r.accountCode || '—'}</span>
+                                    {r.accountRole && (
+                                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-[9px] font-bold">
+                                        {String(r.accountRole).replace('_', ' ')}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className={`text-[11px] font-medium ${dark ? 'text-slate-200' : 'text-slate-700'}`}>
+                                    {r.accountName || '—'}
+                                  </div>
+                                  {r.accountPhone && (
+                                    <div className="text-[10px] font-mono text-slate-400">{r.accountPhone}</div>
+                                  )}
+                                </td>
+                              )}
+                              <td className="py-2.5 px-3 font-mono text-slate-400 whitespace-nowrap">{r.refId}</td>
+                              <td className="py-2.5 px-3 text-slate-400 whitespace-nowrap">
                                 {new Date(r.date).toLocaleString('en-IN', {
                                   day: '2-digit',
                                   month: 'short',
@@ -2410,13 +2438,15 @@ export default function MJPayPortal() {
                                   minute: '2-digit',
                                 })}
                               </td>
-                              <td className="py-2.5 font-semibold">{r.operator}</td>
-                              <td className="py-2.5 font-mono">{r.number}</td>
-                              <td className="py-2.5 text-right font-mono font-bold">₹{r.amount.toFixed(2)}</td>
-                              <td className="py-2.5 text-right font-mono text-emerald-400">
+                              <td className="py-2.5 px-3 font-semibold whitespace-nowrap">{r.operator}</td>
+                              <td className="py-2.5 px-3 font-mono">{r.number}</td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
+                                ₹{r.amount.toFixed(2)}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono text-emerald-400 whitespace-nowrap">
                                 {r.commission > 0 ? `+₹${r.commission.toFixed(2)}` : '₹0.00'}
                               </td>
-                              <td className="py-2.5">
+                              <td className="py-2.5 px-3 whitespace-nowrap">
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                     r.status === 'SUCCESS'
@@ -2429,7 +2459,7 @@ export default function MJPayPortal() {
                                   {r.status}
                                 </span>
                               </td>
-                              <td className="py-2.5 text-right whitespace-nowrap">
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1.5 justify-end">
                                   {role === 'SUPER_ADMIN' && r.status === 'PENDING' && reportTab !== 'PG' && (
                                     <>
