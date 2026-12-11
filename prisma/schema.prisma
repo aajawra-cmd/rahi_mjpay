@@ -265,3 +265,24 @@ model KycDocument {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
+
+model PortalBranding {
+  id           String   @id @default("default")
+  brandName    String   @default("MJ Pay")
+  tagline      String   @default("One Click for Every Pay")
+  supportPhone String   @default("8071511507")
+  supportEmail String   @default("support@mjpay.store")
+  updatedAt    DateTime @updatedAt
+}
+
+model PortalNotice {
+  id        String   @id @default(cuid())
+  badge     String   @default("NEW")
+  title     String
+  content   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, createdAt])
+}

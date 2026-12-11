@@ -144,6 +144,59 @@ export default function MJPayPortal() {
   const [dark, setDark] = useState(true);
   const [brandName, setBrandName] = useState('MJ Pay');
   const [tagline, setTagline] = useState('One Click for Every Pay');
+  const [supportPhone, setSupportPhone] = useState('8071511507');
+  const [supportEmail, setSupportEmail] = useState('support@mjpay.store');
+  const [savingBranding, setSavingBranding] = useState(false);
+
+  interface NoticeItem {
+    id: string;
+    badge: string;
+    title: string;
+    content: string;
+    isActive: boolean;
+    createdAt?: string;
+  }
+
+  const [notices, setNotices] = useState<NoticeItem[]>([
+    {
+      id: 'default-1',
+      badge: 'NEW',
+      title: 'Pending Transaction Resolution Policy (T+3 Days)',
+      content:
+        'For any queries regarding pending transactions, please raise a ticket in Helpdesk or WhatsApp on +91 8071511507. Pending transactions automatically settle or refund within T+3 working days.',
+      isActive: true,
+    },
+    {
+      id: 'default-2',
+      badge: 'ALERT',
+      title: 'Compliance Notice for All Merchants',
+      content:
+        'Always verify beneficiary details before DMT transfer and never reuse bank UTR numbers for manual wallet top-up requests. Support hours: 10:00 AM to 9:30 PM (Mon–Sun).',
+      isActive: true,
+    },
+  ]);
+  const [noticeForm, setNoticeForm] = useState({ badge: 'NEW', title: '', content: '' });
+  const [savingNotice, setSavingNotice] = useState(false);
+
+  const loadPortalSettings = async () => {
+    try {
+      const res = await fetch('/api/portal-settings?all=1');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.branding) {
+          setBrandName(data.branding.brandName || 'MJ Pay');
+          setTagline(data.branding.tagline || 'One Click for Every Pay');
+          setSupportPhone(data.branding.supportPhone || '8071511507');
+          setSupportEmail(data.branding.supportEmail || 'support@mjpay.store');
+        }
+        if (Array.isArray(data.notices)) {
+          setNotices(data.notices);
+        }
+      }
+    } catch {
+      // keep default state if offline
+    }
+  };
   const [role, setRole] = useState<RoleKey>('RETAILER');
   const [nav, setNav] = useState<NavKey>('HOME');
   const [serviceTab, setServiceTab] = useState<'MOBILE' | 'DTH' | 'BBPS' | 'FASTAG' | 'CC'>('MOBILE');
@@ -735,6 +788,7 @@ export default function MJPayPortal() {
     loadAdminKycQueue();
     loadOperatorsAndSlabs();
     loadTickets();
+    loadPortalSettings();
   }, []);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -1503,10 +1557,10 @@ export default function MJPayPortal() {
             <div className="hidden xl:flex items-center gap-3 text-xs text-slate-400 pl-2 border-l border-white/10">
               <span className="flex items-center gap-1.5">
                 <PhoneCall className="w-3.5 h-3.5 text-sky-400" />
-                <strong className={dark ? 'text-slate-200' : 'text-slate-800'}>Helpdesk:</strong> 8071511507
+                <strong className={dark ? 'text-slate-200' : 'text-slate-800'}>Helpdesk:</strong> {supportPhone}
               </span>
               <span className="flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-sky-400" /> support@mjpay.store
+                <Mail className="w-3.5 h-3.5 text-sky-400" /> {supportEmail}
               </span>
             </div>
 
@@ -1826,7 +1880,7 @@ export default function MJPayPortal() {
                     </div>
                   </div>
 
-                  {/* Latest Updates Card (DigiSeva Gradient Header + KliqPay New Badges) */}
+                  {/* Latest Updates Card (Live PostgreSQL Notice Board) */}
                   <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
                     <div className="bg-gradient-to-r from-sky-600 via-blue-600 to-rose-500 px-5 py-3 text-white flex items-center justify-between">
                       <span className="font-bold text-sm flex items-center gap-2">
@@ -1835,24 +1889,40 @@ export default function MJPayPortal() {
                       <span className="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Live Feed</span>
                     </div>
                     <div className="p-5 space-y-4 text-xs leading-relaxed">
-                      <div className="flex items-start gap-3 pb-3 border-b border-white/10">
-                        <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-400 font-bold text-[10px] shrink-0 mt-0.5">NEW</span>
-                        <div>
-                          <div className="font-bold text-sm mb-0.5">Pending Transaction Resolution Policy (T+3 Days)</div>
-                          <p className="text-slate-400">
-                            For any queries regarding pending transactions, please raise a ticket in Helpdesk or WhatsApp on <strong className={dark ? 'text-slate-200' : 'text-slate-800'}>+91 8071511507</strong>. Pending transactions automatically settle or refund within T+3 working days.
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-start gap-3">
-                        <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 font-bold text-[10px] shrink-0 mt-0.5">ALERT</span>
-                        <div>
-                          <div className="font-bold text-sm mb-0.5">Compliance Notice for All Merchants</div>
-                          <p className="text-slate-400">
-                            Always verify beneficiary details before DMT transfer and never reuse bank UTR numbers for manual wallet top-up requests. Support hours: 10:00 AM to 9:30 PM (Mon–Sun).
-                          </p>
-                        </div>
-                      </div>
+                      {notices.filter((n) => n.isActive).length === 0 ? (
+                        <p className="text-slate-400">No active announcements at this time.</p>
+                      ) : (
+                        notices
+                          .filter((n) => n.isActive)
+                          .map((n, idx, arr) => {
+                            const badgeStyle =
+                              n.badge === 'ALERT'
+                                ? 'bg-rose-500/20 text-rose-400'
+                                : n.badge === 'OFFER'
+                                ? 'bg-emerald-500/20 text-emerald-400'
+                                : n.badge === 'MAINTENANCE'
+                                ? 'bg-amber-500/20 text-amber-400'
+                                : 'bg-sky-500/20 text-sky-400';
+                            return (
+                              <div
+                                key={n.id}
+                                className={`flex items-start gap-3 ${
+                                  idx < arr.length - 1 ? 'pb-3 border-b border-white/10' : ''
+                                }`}
+                              >
+                                <span
+                                  className={`px-2 py-0.5 rounded font-bold text-[10px] shrink-0 mt-0.5 ${badgeStyle}`}
+                                >
+                                  {n.badge}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-bold text-sm mb-0.5">{n.title}</div>
+                                  <p className="text-slate-400 whitespace-pre-line">{n.content}</p>
+                                </div>
+                              </div>
+                            );
+                          })
+                      )}
                     </div>
                   </div>
                 </div>
@@ -3598,11 +3668,239 @@ export default function MJPayPortal() {
                 )}
               </div>
 
-              <div className={`rounded-2xl border p-6 ${cardBg}`}>
-                <h2 className="font-bold text-base mb-4">White-Label Portal Branding</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <input value={brandName} onChange={(e) => setBrandName(e.target.value)} className={`rounded-xl border px-3 py-2 text-sm ${inputBg}`} placeholder="Brand Name" />
-                  <input value={tagline} onChange={(e) => setTagline(e.target.value)} className={`rounded-xl border px-3 py-2 text-sm ${inputBg}`} placeholder="Tagline" />
+              {/* Persistent White-Label Portal Branding */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSavingBranding(true);
+                  try {
+                    const res = await fetch('/api/portal-settings', {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ brandName, tagline, supportPhone, supportEmail }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                      showToast(data.error || 'Failed to save branding', 'error');
+                      return;
+                    }
+                    showToast('White-Label Portal Branding saved to PostgreSQL!');
+                  } catch {
+                    showToast('Network error saving branding', 'error');
+                  } finally {
+                    setSavingBranding(false);
+                  }
+                }}
+                className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-bold text-base">White-Label Portal Branding</h2>
+                    <p className="text-xs text-slate-400">
+                      Customize portal name, tagline, and helpdesk contacts across all partner dashboards.
+                    </p>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingBranding}
+                    className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    {savingBranding ? 'Saving...' : 'Save Branding'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Portal Brand Name *</label>
+                    <input
+                      required
+                      value={brandName}
+                      onChange={(e) => setBrandName(e.target.value)}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      placeholder="MJ Pay"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Portal Tagline *</label>
+                    <input
+                      required
+                      value={tagline}
+                      onChange={(e) => setTagline(e.target.value)}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      placeholder="One Click for Every Pay"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Helpdesk Phone</label>
+                    <input
+                      value={supportPhone}
+                      onChange={(e) => setSupportPhone(e.target.value)}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
+                      placeholder="8071511507"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Support Email</label>
+                    <input
+                      type="email"
+                      value={supportEmail}
+                      onChange={(e) => setSupportEmail(e.target.value)}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      placeholder="support@mjpay.store"
+                    />
+                  </div>
+                </div>
+              </form>
+
+              {/* Live Notice Board Manager */}
+              <div className={`rounded-2xl border p-6 space-y-5 ${cardBg}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-bold text-base flex items-center gap-2">
+                      <Bell className="w-4 h-4 text-sky-400" /> Live Notice Board & Announcements ({notices.length})
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Publish live updates, offers, or maintenance alerts directly to every partner&apos;s Home screen.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadPortalSettings}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 text-xs font-semibold border border-sky-500/30"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Sync Notices
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setSavingNotice(true);
+                    try {
+                      const res = await fetch('/api/portal-settings', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(noticeForm),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) {
+                        showToast(data.error || 'Failed to publish notice', 'error');
+                        return;
+                      }
+                      setNoticeForm({ badge: 'NEW', title: '', content: '' });
+                      showToast('Announcement published to Live Notice Board!');
+                      await loadPortalSettings();
+                    } catch {
+                      showToast('Network error publishing notice', 'error');
+                    } finally {
+                      setSavingNotice(false);
+                    }
+                  }}
+                  className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+                >
+                  <div className="md:col-span-2">
+                    <label className="text-xs text-slate-400 block mb-1">Badge</label>
+                    <select
+                      value={noticeForm.badge}
+                      onChange={(e) => setNoticeForm({ ...noticeForm, badge: e.target.value })}
+                      className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                    >
+                      <option value="NEW">NEW</option>
+                      <option value="ALERT">ALERT</option>
+                      <option value="OFFER">OFFER</option>
+                      <option value="MAINTENANCE">MAINTENANCE</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-4">
+                    <label className="text-xs text-slate-400 block mb-1">Headline *</label>
+                    <input
+                      required
+                      value={noticeForm.title}
+                      onChange={(e) => setNoticeForm({ ...noticeForm, title: e.target.value })}
+                      placeholder="e.g., Instant UPI Load Active 24x7"
+                      className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                    />
+                  </div>
+                  <div className="md:col-span-4">
+                    <label className="text-xs text-slate-400 block mb-1">Announcement Message *</label>
+                    <input
+                      required
+                      value={noticeForm.content}
+                      onChange={(e) => setNoticeForm({ ...noticeForm, content: e.target.value })}
+                      placeholder="Details visible to all partners..."
+                      className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={savingNotice}
+                      className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-50"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> {savingNotice ? 'Posting...' : 'Publish'}
+                    </button>
+                  </div>
+                </form>
+
+                <div className="space-y-2.5">
+                  {notices.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                        dark ? 'border-white/10 bg-slate-950/40' : 'border-slate-200 bg-slate-50/70'
+                      }`}
+                    >
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-400 font-bold text-[10px]">
+                            {n.badge}
+                          </span>
+                          <span className="font-bold text-xs">{n.title}</span>
+                          {!n.isActive && (
+                            <span className="px-2 py-0.5 rounded bg-slate-500/20 text-slate-400 text-[10px] font-semibold">
+                              HIDDEN
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400 truncate">{n.content}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch('/api/portal-settings', {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ id: n.id, isActive: !n.isActive }),
+                            });
+                            if (res.ok) {
+                              showToast(n.isActive ? 'Notice hidden from Home feed' : 'Notice activated on Home feed');
+                              await loadPortalSettings();
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 text-xs font-semibold border border-amber-500/30"
+                        >
+                          {n.isActive ? 'Hide' : 'Show'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch(`/api/portal-settings?id=${encodeURIComponent(n.id)}`, {
+                              method: 'DELETE',
+                            });
+                            if (res.ok) {
+                              showToast('Notice deleted');
+                              await loadPortalSettings();
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-semibold border border-rose-500/30"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
