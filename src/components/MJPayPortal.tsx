@@ -838,29 +838,89 @@ export default function MJPayPortal() {
   };
 
   const executeAeps = () => {
+    const cleanAadhaar = aadhaar.replace(/\D/g, '');
     const amt = parseFloat(aepsAmt);
-    if (aadhaar.length !== 12 || isNaN(amt) || amt < 100) {
-      showToast('Enter 12-digit Aadhaar and amount >= ₹100', 'error');
+    if (cleanAadhaar.length !== 12 || isNaN(amt) || amt < 100 || amt > 10000) {
+      showToast('Enter valid 12-digit Aadhaar and amount (₹100 – ₹10,000)', 'error');
       return;
     }
+
     setBiometricScanning(true);
-    setTimeout(() => {
-      setBiometricScanning(false);
-      const comm = Math.min(10, +(amt * 0.0025).toFixed(2));
-      setSettlementBalance((b) => +(b + amt + comm).toFixed(2));
-      showToast(`AEPS ₹${amt} withdrawn via Mantra RD! Credited to Settlement Wallet (+₹${comm} comm)`);
-      setAadhaar('');
-    }, 1200);
+    setTimeout(async () => {
+      try {
+        if (dbUserId) {
+          const res = await fetch('/api/aeps', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              aadhaarLast4: cleanAadhaar.slice(-4),
+              bankName: aepsBank,
+              amount: amt,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showToast(data.error || 'AEPS withdrawal failed', 'error');
+            return;
+          }
+          setAadhaar('');
+          showToast(`AEPS ₹${amt} withdrawn! RRN: ${data.rrn} (+₹${data.commission} comm credited to Settlement)`);
+          await loadDashboardData();
+          return;
+        }
+
+        // Demo fallback
+        const comm = Math.min(10, +(amt * 0.0025 * 0.95).toFixed(2));
+        setSettlementBalance((b) => +(b + amt + comm).toFixed(2));
+        showToast(`AEPS ₹${amt} withdrawn via Mantra RD! (+₹${comm} comm)`);
+        setAadhaar('');
+      } catch {
+        showToast('Network error calling /api/aeps', 'error');
+      } finally {
+        setBiometricScanning(false);
+      }
+    }, 900);
   };
 
   const executeDmt = () => {
     const amt = parseFloat(dmtAmt);
     const fee = Math.max(10, +(amt * 0.01).toFixed(2));
-    if (isNaN(amt) || amt + fee > mainBalance) {
-      showToast('Insufficient balance for DMT + surcharge', 'error');
+    if (isNaN(amt) || amt < 100 || amt > 25000) {
+      showToast('Enter valid DMT amount (₹100 – ₹25,000)', 'error');
       return;
     }
-    requestTpin(`IMPS Transfer ₹${amt} (+₹${fee} fee) to ${dmtBeneficiary}`, (pin) => {
+    if (amt + fee > mainBalance) {
+      showToast(`Insufficient Main Wallet balance (Need ₹${(amt + fee).toFixed(2)})`, 'error');
+      return;
+    }
+
+    requestTpin(`IMPS Transfer ₹${amt} (+₹${fee} fee) to ${dmtBeneficiary}`, async (pin) => {
+      if (dbUserId) {
+        try {
+          const res = await fetch('/api/dmt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              beneficiary: dmtBeneficiary,
+              amount: amt,
+              tpin: pin,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showToast(data.error || 'DMT transfer failed', 'error');
+            return;
+          }
+          showToast(`IMPS ₹${amt} sent! Order: ${data.orderId} | UTR: ${data.utr}`);
+          await loadDashboardData();
+          return;
+        } catch {
+          showToast('Network error calling /api/dmt', 'error');
+          return;
+        }
+      }
+
+      // Demo fallback
       if (pin !== '1234') {
         showToast('Invalid T-PIN! Use demo T-PIN: 1234', 'error');
         return;
@@ -2026,18 +2086,55 @@ export default function MJPayPortal() {
 
           {nav === 'AEPS' && (
             <div className={`max-w-xl rounded-2xl border p-6 ${cardBg}`}>
-              <h2 className="text-lg font-bold mb-1 flex items-center gap-2"><Fingerprint className="w-5 h-5 text-sky-400" /> AEPS Cash Withdrawal</h2>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <h2 className="text-lg font-bold flex items-center gap-2">
+                  <Fingerprint className="w-5 h-5 text-sky-400" /> AEPS Cash Withdrawal
+                </h2>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 font-mono text-xs font-bold border border-emerald-500/25">
+                  Settlement: ₹{settlementBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
               <p className="text-xs text-slate-400 mb-5">Mantra / Morpho RD Service Ready • Instant Settlement Wallet Credit</p>
               <div className="space-y-4">
-                <input value={aadhaar} onChange={(e) => setAadhaar(e.target.value)} maxLength={12} placeholder="12-Digit Aadhaar Number" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
-                <select value={aepsBank} onChange={(e) => setAepsBank(e.target.value)} className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}>
-                  <option>State Bank of India</option>
-                  <option>Bank of Baroda</option>
-                  <option>HDFC Bank</option>
-                  <option>ICICI Bank</option>
-                </select>
-                <input type="number" value={aepsAmt} onChange={(e) => setAepsAmt(e.target.value)} placeholder="Amount (₹)" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
-                <button onClick={executeAeps} disabled={biometricScanning} className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-semibold text-sm">
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Customer Aadhaar Number (12 Digits) *</label>
+                  <input
+                    value={aadhaar}
+                    onChange={(e) => setAadhaar(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                    maxLength={12}
+                    inputMode="numeric"
+                    placeholder="Enter 12-digit Aadhaar number"
+                    className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono ${inputBg}`}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Customer Bank *</label>
+                  <select value={aepsBank} onChange={(e) => setAepsBank(e.target.value)} className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}>
+                    <option>State Bank of India</option>
+                    <option>Bank of Baroda</option>
+                    <option>HDFC Bank</option>
+                    <option>ICICI Bank</option>
+                    <option>Punjab National Bank</option>
+                    <option>Union Bank of India</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Withdrawal Amount (₹100 – ₹10,000) *</label>
+                  <input
+                    type="number"
+                    min={100}
+                    max={10000}
+                    value={aepsAmt}
+                    onChange={(e) => setAepsAmt(e.target.value)}
+                    placeholder="Amount (₹)"
+                    className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono ${inputBg}`}
+                  />
+                </div>
+                <button
+                  onClick={executeAeps}
+                  disabled={biometricScanning}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-semibold text-sm disabled:opacity-60"
+                >
                   {biometricScanning ? 'Capturing Biometric Fingerprint...' : 'Capture Biometric & Withdraw'}
                 </button>
               </div>
@@ -2046,14 +2143,41 @@ export default function MJPayPortal() {
 
           {nav === 'DMT' && (
             <div className={`max-w-xl rounded-2xl border p-6 ${cardBg}`}>
-              <h2 className="text-lg font-bold mb-1 flex items-center gap-2"><Send className="w-5 h-5 text-sky-400" /> Domestic Money Transfer (IMPS/NEFT)</h2>
-              <p className="text-xs text-slate-400 mb-5">Verified Beneficiary • Instant Bank Credit</p>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <h2 className="text-lg font-bold flex items-center gap-2">
+                  <Send className="w-5 h-5 text-sky-400" /> Domestic Money Transfer (IMPS)
+                </h2>
+                <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-400 font-mono text-xs font-bold border border-sky-500/25">
+                  Main: ₹{mainBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mb-5">Verified Beneficiary • Instant Bank Credit via IMPS</p>
               <div className="space-y-4">
-                <select value={dmtBeneficiary} onChange={(e) => setDmtBeneficiary(e.target.value)} className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}>
-                  <option>Sanofar Jawrawala • HDFC0001245</option>
-                  <option>M J Digital Current A/C • SBIN0004821</option>
-                </select>
-                <input type="number" value={dmtAmt} onChange={(e) => setDmtAmt(e.target.value)} placeholder="Transfer Amount (₹)" className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`} />
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Select Verified Beneficiary *</label>
+                  <select value={dmtBeneficiary} onChange={(e) => setDmtBeneficiary(e.target.value)} className={`w-full rounded-xl border px-3 py-2.5 text-sm ${inputBg}`}>
+                    <option>Sanofar Jawrawala • HDFC0001245</option>
+                    <option>M J Digital Current A/C • SBIN0004821</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Transfer Amount (₹100 – ₹25,000) *</label>
+                  <input
+                    type="number"
+                    min={100}
+                    max={25000}
+                    value={dmtAmt}
+                    onChange={(e) => setDmtAmt(e.target.value)}
+                    placeholder="Transfer Amount (₹)"
+                    className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono ${inputBg}`}
+                  />
+                  <div className="text-[11px] text-slate-400 mt-1.5">
+                    IMPS Surcharge: <strong className="text-amber-400">₹{Math.max(10, +((parseFloat(dmtAmt) || 0) * 0.01).toFixed(2)).toFixed(2)}</strong> • Total Wallet Debit:{' '}
+                    <strong className="text-sky-400">
+                      ₹{((parseFloat(dmtAmt) || 0) + Math.max(10, +((parseFloat(dmtAmt) || 0) * 0.01).toFixed(2))).toFixed(2)}
+                    </strong>
+                  </div>
+                </div>
                 <button onClick={executeDmt} className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-semibold text-sm">
                   Send via IMPS (T-PIN Required)
                 </button>
@@ -2090,14 +2214,33 @@ export default function MJPayPortal() {
                 <h2 className="font-bold text-base">AEPS Settlement (Move to Main Wallet)</h2>
                 <div className="text-2xl font-bold text-emerald-400">₹{settlementBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
                 <button
-                  onClick={() => {
-                    if (settlementBalance <= 0) return;
+                  onClick={async () => {
+                    if (settlementBalance <= 0) {
+                      showToast('No AEPS settlement balance available', 'error');
+                      return;
+                    }
+                    if (dbUserId) {
+                      try {
+                        const res = await fetch('/api/wallet/settle', { method: 'POST' });
+                        const data = await res.json();
+                        if (!res.ok) {
+                          showToast(data.error || 'Settlement failed', 'error');
+                          return;
+                        }
+                        showToast(`Moved ₹${data.moved.toLocaleString('en-IN')} to Main Wallet (Ref: ${data.refId})!`);
+                        await loadDashboardData();
+                        return;
+                      } catch {
+                        showToast('Network error moving settlement balance', 'error');
+                        return;
+                      }
+                    }
                     const amt = settlementBalance;
                     setMainBalance((b) => +(b + amt).toFixed(2));
                     setSettlementBalance(0);
                     showToast(`Moved ₹${amt} from Settlement Wallet to Main Wallet!`);
                   }}
-                  className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm"
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm"
                 >
                   Move Full Balance to Main Wallet
                 </button>
