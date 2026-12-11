@@ -23,9 +23,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'AEPS withdrawal amount must be between ₹100 and ₹10,000' }, { status: 400 });
     }
 
-    // 0.25% commission (max ₹10), net of 5% TDS
     const grossComm = Math.min(10, Number((amt * 0.0025).toFixed(2)));
-    const netComm = Number((grossComm * 0.95).toFixed(2));
+    const tdsAmt = Number((grossComm * 0.05).toFixed(2));
+    const netComm = Number((grossComm - tdsAmt).toFixed(2));
     const totalCredit = Number((amt + netComm).toFixed(2));
 
     const orderId = `AEPS${Date.now().toString().slice(-8)}${Math.floor(10 + Math.random() * 89)}`;
@@ -40,6 +40,15 @@ export async function POST(req: Request) {
         throw new Error('Partner wallet not found');
       }
 
+      const op =
+        (await tx.operator.findFirst({ where: { code: 'AEPS_CASH' } })) ||
+        (await tx.operator.findFirst({ where: { category: 'PAYOUT_SETTLEMENT' } })) ||
+        (await tx.operator.findFirst());
+
+      if (!op) {
+        throw new Error('No operator configured in database');
+      }
+
       const opening = Number(wallet.settlementBalance);
       const closing = Number((opening + totalCredit).toFixed(2));
 
@@ -52,10 +61,12 @@ export async function POST(req: Request) {
         data: {
           orderId,
           userId: session.userId,
+          operatorId: op.id,
           category: 'PAYOUT_SETTLEMENT',
           customerNumber: maskedCustomer,
           amount: amt,
           commission: netComm,
+          tds: tdsAmt,
           netDebit: amt,
           status: 'SUCCESS',
           providerName: 'PAYSPRINT_AEPS',

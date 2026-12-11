@@ -47,7 +47,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid 4-digit T-PIN' }, { status: 401 });
     }
 
-    // IMPS surcharge: 1% or minimum ₹10
     const fee = Math.max(10, Number((amt * 0.01).toFixed(2)));
     const totalDebit = Number((amt + fee).toFixed(2));
     const opening = Number(user.wallet.mainBalance);
@@ -64,6 +63,15 @@ export async function POST(req: Request) {
     const closing = Number((opening - totalDebit).toFixed(2));
 
     await prisma.$transaction(async (tx) => {
+      const op =
+        (await tx.operator.findFirst({ where: { code: 'DMT_IMPS' } })) ||
+        (await tx.operator.findFirst({ where: { category: 'PAYOUT_SETTLEMENT' } })) ||
+        (await tx.operator.findFirst());
+
+      if (!op) {
+        throw new Error('No operator configured in database');
+      }
+
       await tx.wallet.update({
         where: { id: user.wallet!.id },
         data: { mainBalance: closing },
@@ -73,10 +81,12 @@ export async function POST(req: Request) {
         data: {
           orderId,
           userId: session.userId,
+          operatorId: op.id,
           category: 'PAYOUT_SETTLEMENT',
           customerNumber: cleanBeneficiary,
           amount: amt,
           commission: 0,
+          surcharge: fee,
           netDebit: totalDebit,
           status: 'SUCCESS',
           providerName: 'INSTANTPAY_DMT',
