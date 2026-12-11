@@ -34,7 +34,7 @@ export async function GET(req: Request) {
     if (toDate) dateFilter.lte = new Date(`${toDate}T23:59:59.999+05:30`);
     const hasDate = Boolean(fromDate || toDate);
 
-    // 1. ACCOUNT REPORT (Wallet Passbook Ledger + Linked Transaction Status)
+    // 1. ACCOUNT REPORT (Wallet Passbook Ledger + Account Holder Details + Linked Status)
     if (type === 'ACCOUNT') {
       const ledgers = await prisma.walletLedger.findMany({
         where: {
@@ -46,6 +46,8 @@ export async function GET(req: Request) {
                 OR: [
                   { remark: { contains: query, mode: 'insensitive' } },
                   { referenceId: { contains: query, mode: 'insensitive' } },
+                  { user: { userCode: { contains: query, mode: 'insensitive' } } },
+                  { user: { fullName: { contains: query, mode: 'insensitive' } } },
                 ],
               }
             : {}),
@@ -53,7 +55,7 @@ export async function GET(req: Request) {
         orderBy: { createdAt: 'desc' },
         take: 250,
         include: {
-          user: { select: { userCode: true, fullName: true } },
+          user: { select: { userCode: true, fullName: true, role: true, phone: true } },
         },
       });
 
@@ -74,9 +76,29 @@ export async function GET(req: Request) {
       const rows = ledgers.map((l) => {
         const partnerLabel = `${l.user.fullName} (${l.user.userCode})`;
         const liveStatus = (l.referenceId && txnStatusMap.get(l.referenceId)) || 'SUCCESS';
+
+        const cleanFrom =
+          l.type === 'CREDIT'
+            ? l.remark.startsWith('Fund Received from ')
+              ? l.remark.replace('Fund Received from ', '')
+              : 'MJ Pay / System'
+            : partnerLabel;
+
+        const cleanTo =
+          l.type === 'CREDIT'
+            ? partnerLabel
+            : l.remark.startsWith('Fund Transfer to ')
+            ? l.remark.replace('Fund Transfer to ', '')
+            : l.remark.slice(0, 35);
+
         return {
           id: l.id,
           paymentId: l.referenceId || l.id.slice(-8).toUpperCase(),
+          accountCode: l.user.userCode,
+          accountName: l.user.fullName,
+          accountRole: l.user.role,
+          accountPhone: l.user.phone,
+          accountId: `${l.user.userCode} - ${l.user.fullName}`,
           date: l.createdAt,
           txnType: l.type,
           description: l.remark,
@@ -84,8 +106,8 @@ export async function GET(req: Request) {
           debit: l.type === 'DEBIT' ? Number(l.amount) : 0,
           opening: Number(l.openingBalance),
           balance: Number(l.closingBalance),
-          paymentFrom: l.type === 'CREDIT' ? 'MJ Pay / System' : partnerLabel,
-          paymentTo: l.type === 'CREDIT' ? partnerLabel : l.remark.slice(0, 32),
+          paymentFrom: cleanFrom,
+          paymentTo: cleanTo,
           status: liveStatus,
         };
       });

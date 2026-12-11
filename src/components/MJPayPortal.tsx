@@ -514,6 +514,9 @@ export default function MJPayPortal() {
         'Sr No': idx + 1,
         'Payment Date': new Date(r.date).toLocaleString('en-IN'),
         'Payment ID': r.paymentId,
+        'Account ID': r.accountCode || '—',
+        'Account Holder': r.accountName || '—',
+        'Account Role': r.accountRole || '—',
         'Transaction Type': r.txnType,
         Description: r.description,
         'Credit Amount (INR)': r.credit > 0 ? r.credit.toFixed(2) : '0.00',
@@ -521,6 +524,7 @@ export default function MJPayPortal() {
         'Closing Balance (INR)': Number(r.balance || 0).toFixed(2),
         'Payment From': r.paymentFrom || '—',
         'Payment To': r.paymentTo || '—',
+        Status: r.status || 'SUCCESS',
       }));
       downloadCsv(`MJPay-Account-Report-${dateStamp}.csv`, formatted);
       return;
@@ -2276,6 +2280,7 @@ export default function MJPayPortal() {
                         <tr>
                           <th className="py-2.5 px-3">Payment Date</th>
                           <th className="py-2.5 px-3">Payment ID</th>
+                          <th className="py-2.5 px-3">Account ID</th>
                           <th className="py-2.5 px-3">Transaction Type</th>
                           <th className="py-2.5 px-3">Description</th>
                           <th className="py-2.5 px-3 text-right">Credit Amount</th>
@@ -2289,7 +2294,7 @@ export default function MJPayPortal() {
                       <tbody className="divide-y divide-white/5">
                         {reportRows.length === 0 ? (
                           <tr>
-                            <td colSpan={10} className="py-8 text-center text-slate-400">
+                            <td colSpan={11} className="py-8 text-center text-slate-400">
                               No data available in table (Click &quot;Show All&quot; or adjust dates)
                             </td>
                           </tr>
@@ -2305,8 +2310,24 @@ export default function MJPayPortal() {
                                   minute: '2-digit',
                                 })}
                               </td>
-                              <td className="py-2.5 px-3 font-mono text-sky-400">{r.paymentId}</td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2.5 px-3 font-mono text-sky-400 whitespace-nowrap">{r.paymentId}</td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono font-bold text-indigo-400">{r.accountCode || '—'}</span>
+                                  {r.accountRole && (
+                                    <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-[9px] font-bold">
+                                      {String(r.accountRole).replace('_', ' ')}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className={`text-[11px] font-medium ${dark ? 'text-slate-200' : 'text-slate-700'}`}>
+                                  {r.accountName || '—'}
+                                </div>
+                                {r.accountPhone && (
+                                  <div className="text-[10px] font-mono text-slate-400">{r.accountPhone}</div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
                                 <span
                                   className={`inline-flex items-center gap-1 font-semibold ${
                                     r.txnType === 'CREDIT' ? 'text-emerald-400' : 'text-rose-400'
@@ -2334,7 +2355,7 @@ export default function MJPayPortal() {
                               <td className="py-2.5 px-3 text-slate-500 dark:text-slate-300 whitespace-nowrap">
                                 {r.paymentTo || '—'}
                               </td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2.5 px-3 whitespace-nowrap">
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                     r.status === 'SUCCESS'
