@@ -286,3 +286,18 @@ model PortalNotice {
 
   @@index([isActive, createdAt])
 }
+
+model PartnerProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  shopName      String   @default("")
+  contactPerson String   @default("")
+  dob           String   @default("")
+  address       String   @default("")
+  state         String   @default("Gujarat")
+  city          String   @default("Ahmedabad")
+  zipcode       String   @default("")
+  whatsapp      String   @default("")
+  gstNumber     String   @default("")
+  updatedAt     DateTime @updatedAt
+}

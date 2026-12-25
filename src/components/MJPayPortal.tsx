@@ -213,6 +213,95 @@ export default function MJPayPortal() {
   const [perfTab, setPerfTab] = useState<'TRANSACTIONS' | 'COMMISSIONS' | 'TOPUP'>('TRANSACTIONS');
   const [pgSearch, setPgSearch] = useState('');
 
+  // Live PostgreSQL Analytics State
+  const [liveMetrics, setLiveMetrics] = useState({
+    TRANSACTIONS: { today: '₹0.00', mtd: '₹0.00', ytd: '₹0.00' },
+    COMMISSIONS: { today: '₹0.00', mtd: '₹0.00', ytd: '₹0.00' },
+    TOPUP: { today: '₹0.00', mtd: '₹0.00', ytd: '₹0.00' },
+  });
+  const [livePgWise, setLivePgWise] = useState<Array<{ name: string; today: number; mtd: number; ytd: number }>>([]);
+  const [liveServiceWise, setLiveServiceWise] = useState<
+    Array<{ name: string; today: number; mtd: number; ytd: number; color: string }>
+  >([]);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+
+  // Partner Network Pro States
+  const [partnerSearch, setPartnerSearch] = useState('');
+  const [partnerRoleFilter, setPartnerRoleFilter] = useState('ALL');
+  const [partnerStatusFilter, setPartnerStatusFilter] = useState('ALL');
+  const [partnerWallets, setPartnerWallets] = useState<
+    Record<string, { mainBalance: number; settlementBalance: number }>
+  >({});
+  const [walletModal, setWalletModal] = useState<{
+    open: boolean;
+    partner: any | null;
+    action: 'CREDIT' | 'DEBIT';
+    amount: string;
+    remark: string;
+    saving: boolean;
+  }>({ open: false, partner: null, action: 'CREDIT', amount: '1000', remark: '', saving: false });
+
+  const [editPartnerModal, setEditPartnerModal] = useState<{
+    open: boolean;
+    id: string;
+    code: string;
+    fullName: string;
+    phone: string;
+    email: string;
+    role: string;
+    saving: boolean;
+  }>({ open: false, id: '', code: '', fullName: '', phone: '', email: '', role: 'RETAILER', saving: false });
+
+  // Printable Certificate / ID Card Modal State
+  const [docModal, setDocModal] = useState<'AGENT_CERT' | 'ID_CARD' | 'BC_CERT' | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const loadAnalytics = async () => {
+    setLoadingAnalytics(true);
+    try {
+      const res = await fetch('/api/analytics');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.metrics) setLiveMetrics(data.metrics);
+        if (Array.isArray(data.pgWise)) setLivePgWise(data.pgWise);
+        if (Array.isArray(data.serviceWise)) setLiveServiceWise(data.serviceWise);
+      }
+    } catch {
+      // keep existing state
+    } finally {
+      setLoadingAnalytics(false);
+    }
+  };
+
+  const loadPartnerWallets = async () => {
+    try {
+      const res = await fetch('/api/network/manage');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.walletMap) setPartnerWallets(data.walletMap);
+      }
+    } catch {
+      // ignore for retailer role
+    }
+  };
+
+  const loadShopProfile = async () => {
+    try {
+      const res = await fetch('/api/user/profile');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.profile) {
+          setShopProfile((prev) => ({
+            ...prev,
+            ...data.profile,
+          }));
+        }
+      }
+    } catch {
+      // ignore if offline
+    }
+  };
+
   // Profile & Editable Shop Details
   const [editingProfile, setEditingProfile] = useState(false);
   const [shopProfile, setShopProfile] = useState({
@@ -789,6 +878,9 @@ export default function MJPayPortal() {
     loadOperatorsAndSlabs();
     loadTickets();
     loadPortalSettings();
+    loadAnalytics();
+    loadPartnerWallets();
+    loadShopProfile();
   }, []);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -1760,43 +1852,51 @@ export default function MJPayPortal() {
             </div>
           )}
           
-          {myKyc?.status !== 'VERIFIED' && (
+          {role !== 'SUPER_ADMIN' && myKyc?.status !== 'VERIFIED' && (
             <div
               className={`mb-6 rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
                 myKyc?.status === 'REJECTED'
-                  ? 'border-rose-500/40 bg-rose-500/10'
+                  ? dark
+                    ? 'border-rose-500/40 bg-rose-500/10'
+                    : 'border-rose-300 bg-rose-50'
                   : myKyc?.status === 'SUBMITTED'
-                  ? 'border-sky-500/40 bg-sky-500/10'
-                  : 'border-indigo-500/40 bg-indigo-500/10'
+                  ? dark
+                    ? 'border-sky-500/40 bg-sky-500/10'
+                    : 'border-sky-300 bg-sky-50'
+                  : dark
+                  ? 'border-indigo-500/40 bg-indigo-500/10'
+                  : 'border-indigo-300 bg-indigo-50'
               }`}
             >
               <div className="text-sm">
                 {myKyc?.status === 'REJECTED' ? (
                   <>
-                    <span className="font-bold text-rose-400">KYC Rejected:</span>{' '}
-                    <span className="text-slate-200">
+                    <span className={`font-bold ${dark ? 'text-rose-400' : 'text-rose-700'}`}>KYC Rejected:</span>{' '}
+                    <span className={dark ? 'text-slate-200' : 'text-slate-700'}>
                       {myKyc.rejectionReason || 'Documents unclear'}. Please re-upload clear documents.
                     </span>
                   </>
                 ) : myKyc?.status === 'SUBMITTED' ? (
                   <>
-                    <span className="font-bold text-sky-400">KYC Under Review:</span>{' '}
-                    <span className="text-slate-200">
-                      Your PAN ({myKyc.panNumber}) & Aadhaar documents are pending Super Admin approval.
+                    <span className={`font-bold ${dark ? 'text-sky-400' : 'text-sky-700'}`}>KYC Under Review:</span>{' '}
+                    <span className={dark ? 'text-slate-200' : 'text-slate-700'}>
+                      Your PAN ({myKyc.panNumber}) & KYC documents are pending Super Admin approval.
                     </span>
                   </>
                 ) : (
                   <>
-                    <span className="font-bold text-indigo-300">Complete Your Partner KYC:</span>{' '}
-                    <span className="text-slate-200">
-                      Submit PAN Card, Aadhaar (Front/Back) & Shop details to activate full AEPS/DMT services.
+                    <span className={`font-bold ${dark ? 'text-indigo-300' : 'text-indigo-700'}`}>
+                      Complete Your Partner KYC:
+                    </span>{' '}
+                    <span className={dark ? 'text-slate-200' : 'text-slate-700'}>
+                      Submit PAN Card, e-KYC documents & Shop details to activate full AEPS/DMT services.
                     </span>
                   </>
                 )}
               </div>
               <button
                 onClick={() => setKycModalOpen(true)}
-                className="px-4 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold"
+                className="px-4 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-sm"
               >
                 {myKyc?.status === 'SUBMITTED' ? 'View / Update KYC' : 'Submit KYC Documents'}
               </button>
@@ -1977,63 +2077,104 @@ export default function MJPayPortal() {
           {/* ==================== PARTNER DASHBOARD / TRANSACTION SUMMARY ==================== */}
           {nav === 'DASHBOARD' && (
             <div className="space-y-6">
-              {/* Performance Summary Card */}
+              {/* Performance Summary Card (Live PostgreSQL) */}
               <div className={`rounded-2xl border p-5 ${cardBg}`}>
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                   <div className="flex items-center gap-2 font-bold text-base">
                     <TrendingUp className="w-5 h-5 text-sky-500" /> Performance Summary
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 font-bold">
+                      LIVE DB
+                    </span>
                   </div>
-                  <div className={`inline-flex p-1 rounded-xl border text-xs font-semibold ${dark ? 'bg-slate-950/70 border-white/10' : 'bg-slate-100 border-slate-200'}`}>
-                    {[
-                      { id: 'TRANSACTIONS', label: 'Transactions' },
-                      { id: 'COMMISSIONS', label: 'Commissions' },
-                      { id: 'TOPUP', label: 'Wallet Top-up' },
-                    ].map((t) => (
-                      <button
-                        key={t.id}
-                        onClick={() => setPerfTab(t.id as any)}
-                        className={`px-3.5 py-1.5 rounded-lg transition ${
-                          perfTab === t.id
-                            ? 'bg-sky-600 text-white shadow-sm'
-                            : dark
-                            ? 'text-slate-400 hover:text-white'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      className={`inline-flex p-1 rounded-xl border text-xs font-semibold ${
+                        dark ? 'bg-slate-950/70 border-white/10' : 'bg-slate-100 border-slate-200'
+                      }`}
+                    >
+                      {[
+                        { id: 'TRANSACTIONS', label: 'Transactions' },
+                        { id: 'COMMISSIONS', label: 'Commissions' },
+                        { id: 'TOPUP', label: 'Wallet Top-up' },
+                      ].map((t) => (
+                        <button
+                          key={t.id}
+                          onClick={() => setPerfTab(t.id as any)}
+                          className={`px-3.5 py-1.5 rounded-lg transition ${
+                            perfTab === t.id
+                              ? 'bg-sky-600 text-white shadow-sm'
+                              : dark
+                              ? 'text-slate-400 hover:text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={loadAnalytics}
+                      disabled={loadingAnalytics}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-500 text-xs font-semibold border border-sky-500/30"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingAnalytics ? 'animate-spin' : ''}`} /> Sync
+                    </button>
                   </div>
                 </div>
 
-                {/* 3 KPI Volume Cards (Today, MTD, YTD) */}
+                {/* 3 Live KPI Volume Cards (Today, MTD, YTD) */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className={`rounded-xl border-l-4 border-l-sky-500 border p-4 flex items-center justify-between ${dark ? 'bg-slate-950/50 border-white/10' : 'bg-sky-50/40 border-slate-200'}`}>
+                  <div
+                    className={`rounded-xl border-l-4 border-l-sky-500 border p-4 flex items-center justify-between ${
+                      dark ? 'bg-slate-950/50 border-white/10' : 'bg-sky-50/40 border-slate-200'
+                    }`}
+                  >
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Today&apos;s Volume</div>
-                      <div className="text-xl font-extrabold text-sky-500 mt-1 font-mono">{PERF_METRICS[perfTab].today}</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Today&apos;s Volume
+                      </div>
+                      <div className="text-xl font-extrabold text-sky-500 mt-1 font-mono">
+                        {liveMetrics[perfTab].today}
+                      </div>
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center">
                       <Calendar className="w-5 h-5" />
                     </div>
                   </div>
 
-                  <div className={`rounded-xl border-l-4 border-l-indigo-500 border p-4 flex items-center justify-between ${dark ? 'bg-slate-950/50 border-white/10' : 'bg-indigo-50/40 border-slate-200'}`}>
+                  <div
+                    className={`rounded-xl border-l-4 border-l-indigo-500 border p-4 flex items-center justify-between ${
+                      dark ? 'bg-slate-950/50 border-white/10' : 'bg-indigo-50/40 border-slate-200'
+                    }`}
+                  >
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Month to Date (MTD)</div>
-                      <div className="text-xl font-extrabold text-indigo-400 mt-1 font-mono">{PERF_METRICS[perfTab].mtd}</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Month to Date (MTD)
+                      </div>
+                      <div className="text-xl font-extrabold text-indigo-500 mt-1 font-mono">
+                        {liveMetrics[perfTab].mtd}
+                      </div>
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
                       <TrendingUp className="w-5 h-5" />
                     </div>
                   </div>
 
-                  <div className={`rounded-xl border-l-4 border-l-rose-500 border p-4 flex items-center justify-between ${dark ? 'bg-slate-950/50 border-white/10' : 'bg-rose-50/40 border-slate-200'}`}>
+                  <div
+                    className={`rounded-xl border-l-4 border-l-rose-500 border p-4 flex items-center justify-between ${
+                      dark ? 'bg-slate-950/50 border-white/10' : 'bg-rose-50/40 border-slate-200'
+                    }`}
+                  >
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Year to Date (YTD)</div>
-                      <div className="text-xl font-extrabold text-rose-500 mt-1 font-mono">{PERF_METRICS[perfTab].ytd}</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Year to Date (YTD)
+                      </div>
+                      <div className="text-xl font-extrabold text-rose-500 mt-1 font-mono">
+                        {liveMetrics[perfTab].ytd}
+                      </div>
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center">
                       <Trophy className="w-5 h-5" />
                     </div>
                   </div>
@@ -2045,22 +2186,22 @@ export default function MJPayPortal() {
                 {/* PG Wise Panel */}
                 <div className={`rounded-2xl border border-t-4 border-t-sky-500 p-5 ${cardBg}`}>
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                    <h3 className="font-bold text-base text-sky-500">PG Wise</h3>
+                    <h3 className="font-bold text-base text-sky-500">PG & Wallet Load Wise</h3>
                     <div className="flex items-center gap-2">
                       <div className="relative">
                         <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                         <input
                           value={pgSearch}
                           onChange={(e) => setPgSearch(e.target.value)}
-                          placeholder="Search PG..."
+                          placeholder="Search mode..."
                           className={`pl-8 pr-3 py-1.5 rounded-lg border text-xs w-36 ${inputBg}`}
                         />
                       </div>
                       <button
-                        onClick={() => downloadCsv('pg-wise-summary.csv', PG_WISE_DATA)}
+                        onClick={() => downloadCsv('pg-wise-live-summary.csv', livePgWise)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold"
                       >
-                        <Download className="w-3.5 h-3.5" /> Download CSV
+                        <Download className="w-3.5 h-3.5" /> CSV
                       </button>
                     </div>
                   </div>
@@ -2068,37 +2209,49 @@ export default function MJPayPortal() {
                     <table className="w-full text-xs text-left">
                       <thead className="text-slate-400 border-b border-white/10">
                         <tr>
-                          <th className="pb-2.5">PG Name</th>
+                          <th className="pb-2.5">Payment Mode</th>
                           <th className="pb-2.5 text-right">Today</th>
                           <th className="pb-2.5 text-right">MTD</th>
                           <th className="pb-2.5 text-right">YTD</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
-                        {PG_WISE_DATA.filter((p) => p.name.toLowerCase().includes(pgSearch.toLowerCase())).map((pg) => (
-                          <tr key={pg.name}>
-                            <td className="py-3 font-semibold flex items-center gap-2">
-                              <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0" /> {pg.name}
+                        {livePgWise.filter((p) => p.name.toLowerCase().includes(pgSearch.toLowerCase())).length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-8 text-center text-slate-400">
+                              No approved wallet loads recorded this year yet.
                             </td>
-                            <td className="py-3 text-right font-mono">₹{pg.today.toLocaleString('en-IN')}</td>
-                            <td className="py-3 text-right font-mono">₹{pg.mtd.toLocaleString('en-IN')}</td>
-                            <td className="py-3 text-right font-mono font-bold text-sky-400">₹{pg.ytd.toLocaleString('en-IN')}</td>
                           </tr>
-                        ))}
+                        ) : (
+                          livePgWise
+                            .filter((p) => p.name.toLowerCase().includes(pgSearch.toLowerCase()))
+                            .map((pg) => (
+                              <tr key={pg.name}>
+                                <td className="py-3 font-semibold flex items-center gap-2">
+                                  <ShieldCheck className="w-4 h-4 text-sky-500 shrink-0" /> {pg.name}
+                                </td>
+                                <td className="py-3 text-right font-mono">₹{pg.today.toLocaleString('en-IN')}</td>
+                                <td className="py-3 text-right font-mono">₹{pg.mtd.toLocaleString('en-IN')}</td>
+                                <td className="py-3 text-right font-mono font-bold text-sky-500">
+                                  ₹{pg.ytd.toLocaleString('en-IN')}
+                                </td>
+                              </tr>
+                            ))
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                {/* Service-Wise Panel + Visual Bar Chart */}
+                {/* Service-Wise Panel + Live Visual Bar Chart */}
                 <div className={`rounded-2xl border border-t-4 border-t-rose-500 p-5 space-y-5 ${cardBg}`}>
                   <div className="flex items-center justify-between gap-3">
-                    <h3 className="font-bold text-base text-rose-500">Service-Wise</h3>
+                    <h3 className="font-bold text-base text-rose-500">Service-Wise (Live)</h3>
                     <button
-                      onClick={() => downloadCsv('service-wise-summary.csv', SERVICE_WISE_DATA)}
+                      onClick={() => downloadCsv('service-wise-live-summary.csv', liveServiceWise)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
                     >
-                      <Download className="w-3.5 h-3.5" /> Download CSV
+                      <Download className="w-3.5 h-3.5" /> CSV
                     </button>
                   </div>
 
@@ -2113,7 +2266,7 @@ export default function MJPayPortal() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
-                        {SERVICE_WISE_DATA.map((s) => (
+                        {liveServiceWise.map((s) => (
                           <tr key={s.name}>
                             <td className="py-2.5 font-semibold flex items-center gap-2">
                               <span className={`w-2.5 h-2.5 rounded-full ${s.color}`} /> {s.name}
@@ -2127,24 +2280,35 @@ export default function MJPayPortal() {
                     </table>
                   </div>
 
-                  {/* Visual Bar Chart (YTD Comparison) */}
-                  <div className={`rounded-xl border p-4 ${dark ? 'bg-slate-950/60 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
-                    <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">YTD Volume Distribution</div>
+                  {/* Live YTD Volume Bar Chart */}
+                  <div
+                    className={`rounded-xl border p-4 ${
+                      dark ? 'bg-slate-950/60 border-white/10' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">
+                      YTD Volume Distribution
+                    </div>
                     <div className="flex items-end justify-between gap-3 h-36 pt-2">
-                      {SERVICE_WISE_DATA.map((s) => {
-                        const maxYtd = Math.max(...SERVICE_WISE_DATA.map((x) => x.ytd));
-                        const pct = Math.max(14, Math.round((s.ytd / maxYtd) * 100));
+                      {liveServiceWise.map((s) => {
+                        const maxYtd = Math.max(1, ...liveServiceWise.map((x) => x.ytd));
+                        const pct = s.ytd === 0 ? 8 : Math.max(16, Math.round((s.ytd / maxYtd) * 100));
                         return (
-                          <div key={s.name} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
-                            <span className="text-[10px] font-mono text-slate-400 opacity-0 group-hover:opacity-100 transition">
-                              ₹{(s.ytd / 100000).toFixed(1)}L
+                          <div
+                            key={s.name}
+                            className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group"
+                          >
+                            <span className="text-[10px] font-mono text-slate-400">
+                              ₹{s.ytd >= 100000 ? `${(s.ytd / 100000).toFixed(1)}L` : s.ytd.toLocaleString('en-IN')}
                             </span>
                             <div
                               style={{ height: `${pct}%` }}
                               className={`w-full max-w-[38px] rounded-t-lg ${s.color} transition-all duration-500 shadow-md`}
                               title={`${s.name}: ₹${s.ytd.toLocaleString('en-IN')}`}
                             />
-                            <span className="text-[10px] text-slate-400 truncate max-w-[70px] text-center">{s.name.split(' ')[0]}</span>
+                            <span className="text-[10px] text-slate-400 truncate max-w-[70px] text-center">
+                              {s.name.split(' ')[0]}
+                            </span>
                           </div>
                         );
                       })}
@@ -3083,226 +3247,458 @@ export default function MJPayPortal() {
             </div>
           )}
 
-          {nav === 'NETWORK' && (
-            <div className="space-y-6">
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!newPartnerName.trim() || !newPartnerPhone.trim() || !newPartnerEmail.trim()) {
-                    showToast('Name, Phone & Email required', 'error');
-                    return;
-                  }
-                  try {
-                    const res = await fetch('/api/network/partners', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({
-                        fullName: newPartnerName,
-                        phone: newPartnerPhone,
-                        email: newPartnerEmail,
-                        role: newPartnerRole,
-                      }),
-                    });
-                    const data = await res.json();
-                    if (!res.ok) {
-                      showToast(data.error || 'Failed to create partner', 'error');
+          {nav === 'NETWORK' && (() => {
+            const kycByCode = new Map<string, string>();
+            adminKycQueue.forEach((k) => {
+              if (k.user?.userCode) kycByCode.set(k.user.userCode, k.status);
+            });
+
+            const enrichedPartners = partners.map((p) => {
+              const liveW = p.id ? partnerWallets[p.id] : undefined;
+              const mainBal = liveW ? liveW.mainBalance : Number(p.balance || 0);
+              const settleBal = liveW ? liveW.settlementBalance : 0;
+              const kycStatus = kycByCode.get(p.code) || 'PENDING';
+              return { ...p, mainBal, settleBal, kycStatus };
+            });
+
+            const totalFloat = enrichedPartners.reduce((sum, p) => sum + p.mainBal + p.settleBal, 0);
+            const verifiedCount = enrichedPartners.filter((p) => p.kycStatus === 'VERIFIED').length;
+            const lockedCount = enrichedPartners.filter((p) => p.isLocked).length;
+
+            const filteredPartners = enrichedPartners.filter((p) => {
+              const q = partnerSearch.trim().toLowerCase();
+              const matchQ =
+                !q ||
+                p.name.toLowerCase().includes(q) ||
+                p.code.toLowerCase().includes(q) ||
+                String(p.phone || '').includes(q) ||
+                String(p.email || '').toLowerCase().includes(q);
+              const matchRole = partnerRoleFilter === 'ALL' || p.role === partnerRoleFilter;
+              const matchStatus =
+                partnerStatusFilter === 'ALL' ||
+                (partnerStatusFilter === 'ACTIVE' && !p.isLocked) ||
+                (partnerStatusFilter === 'LOCKED' && p.isLocked) ||
+                (partnerStatusFilter === 'KYC_PENDING' && p.kycStatus !== 'VERIFIED');
+              return matchQ && matchRole && matchStatus;
+            });
+
+            return (
+              <div className="space-y-6">
+                {/* Network KPI Summary Strip */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className={`rounded-2xl border p-4 ${cardBg}`}>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Partners</div>
+                    <div className="text-2xl font-extrabold mt-1 font-mono">{enrichedPartners.length}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      MD: {enrichedPartners.filter((x) => x.role === 'MASTER_DISTRIBUTOR').length} • Dist:{' '}
+                      {enrichedPartners.filter((x) => x.role === 'DISTRIBUTOR').length} • Ret:{' '}
+                      {enrichedPartners.filter((x) => x.role === 'RETAILER').length}
+                    </div>
+                  </div>
+                  <div className={`rounded-2xl border p-4 ${cardBg}`}>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Total Network Float
+                    </div>
+                    <div className="text-2xl font-extrabold mt-1 font-mono text-sky-500">
+                      ₹{totalFloat.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">Main + AEPS Settlement Wallets</div>
+                  </div>
+                  <div className={`rounded-2xl border p-4 ${cardBg}`}>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">KYC Compliance</div>
+                    <div className="text-2xl font-extrabold mt-1 font-mono text-emerald-500">
+                      {verifiedCount} / {enrichedPartners.length}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      Pending KYC: {enrichedPartners.length - verifiedCount}
+                    </div>
+                  </div>
+                  <div className={`rounded-2xl border p-4 ${cardBg}`}>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Account Health</div>
+                    <div className="text-2xl font-extrabold mt-1 font-mono text-rose-500">{lockedCount} Locked</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      Active Accounts: {enrichedPartners.length - lockedCount}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Onboard New Partner Form */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newPartnerName.trim() || !newPartnerPhone.trim() || !newPartnerEmail.trim()) {
+                      showToast('Name, Phone & Email required', 'error');
                       return;
                     }
-                    setNewPartnerName('');
-                    setNewPartnerPhone('');
-                    setNewPartnerEmail('');
-                    showToast(
-                      data.emailSent
-                        ? `Partner ${data.partner.code} created! Unique temporary Password & T-PIN emailed (valid 3 days).`
-                        : `Partner ${data.partner.code} created! Check server logs for temp credentials.`
-                    );
-                    await loadPartners();
-                  } catch {
-                    showToast('Network error creating partner', 'error');
-                  }
-                }}
-                className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}
-              >
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
-                  <div>
-                    <label className="text-xs text-slate-400 block mb-1">Partner / Shop Name *</label>
-                    <input required value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} placeholder="Universal Point" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                    try {
+                      const res = await fetch('/api/network/partners', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          fullName: newPartnerName,
+                          phone: newPartnerPhone,
+                          email: newPartnerEmail,
+                          role: newPartnerRole,
+                        }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) {
+                        showToast(data.error || 'Failed to create partner', 'error');
+                        return;
+                      }
+                      setNewPartnerName('');
+                      setNewPartnerPhone('');
+                      setNewPartnerEmail('');
+                      showToast(
+                        data.emailSent
+                          ? `Partner ${data.partner.code} created! Unique temporary Password & T-PIN emailed (valid 3 days).`
+                          : `Partner ${data.partner.code} created! Check server logs for temp credentials.`
+                      );
+                      await Promise.all([loadPartners(), loadPartnerWallets()]);
+                    } catch {
+                      showToast('Network error creating partner', 'error');
+                    }
+                  }}
+                  className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Partner / Shop Name *</label>
+                      <input
+                        required
+                        value={newPartnerName}
+                        onChange={(e) => setNewPartnerName(e.target.value)}
+                        placeholder="Universal Point"
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Mobile No. *</label>
+                      <input
+                        required
+                        maxLength={10}
+                        value={newPartnerPhone}
+                        onChange={(e) => setNewPartnerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        placeholder="98250XXXXX"
+                        className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Email (for Credentials & OTP) *</label>
+                      <input
+                        required
+                        type="email"
+                        value={newPartnerEmail}
+                        onChange={(e) => setNewPartnerEmail(e.target.value)}
+                        placeholder="agent@gmail.com"
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Role</label>
+                      <select
+                        value={newPartnerRole}
+                        onChange={(e) => setNewPartnerRole(e.target.value)}
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      >
+                        <option value="RETAILER">Retailer</option>
+                        {(role === 'MASTER_DISTRIBUTOR' || role === 'SUPER_ADMIN') && (
+                          <option value="DISTRIBUTOR">Distributor</option>
+                        )}
+                        {role === 'SUPER_ADMIN' && <option value="MASTER_DISTRIBUTOR">Master Distributor</option>}
+                      </select>
+                    </div>
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold flex items-center justify-center gap-1 shadow-sm"
+                    >
+                      <Plus className="w-4 h-4" /> Create Partner
+                    </button>
                   </div>
-                  <div>
-                    <label className="text-xs text-slate-400 block mb-1">Mobile No. *</label>
-                    <input required value={newPartnerPhone} onChange={(e) => setNewPartnerPhone(e.target.value)} placeholder="98250XXXXX" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-400 block mb-1">Email (for Credentials & OTP) *</label>
-                    <input required type="email" value={newPartnerEmail} onChange={(e) => setNewPartnerEmail(e.target.value)} placeholder="agent@gmail.com" className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-400 block mb-1">Role</label>
-                    <select value={newPartnerRole} onChange={(e) => setNewPartnerRole(e.target.value)} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}>
-                      <option value="RETAILER">Retailer</option>
-                      {(role === 'MASTER_DISTRIBUTOR' || role === 'SUPER_ADMIN') && (
-                        <option value="DISTRIBUTOR">Distributor</option>
-                      )}
-                      {role === 'SUPER_ADMIN' && <option value="MASTER_DISTRIBUTOR">Master Distributor</option>}
-                    </select>
-                  </div>
-                  <button type="submit" className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold flex items-center justify-center gap-1">
-                    <Plus className="w-4 h-4" /> Create Partner
-                  </button>
-                </div>
-                <p className="text-xs text-slate-400">
-                  Security Policy: A unique 12-character temporary password & 4-digit T-PIN will be auto-generated and emailed to the partner. Account auto-locks if not changed within 3 days.
-                </p>
-              </form>
+                  <p className="text-xs text-slate-400">
+                    Security Policy: A unique 12-character temporary password & 4-digit T-PIN will be auto-generated and
+                    emailed to the partner. Account auto-locks if not changed within 3 days.
+                  </p>
+                </form>
 
-              <div className={`rounded-2xl border p-6 ${cardBg}`}>
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                  <h3 className="font-bold">Downline Network ({partners.length})</h3>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-slate-400">Transfer Amount (₹):</span>
-                    <input
-                      type="number"
-                      value={transferAmt}
-                      onChange={(e) => setTransferAmt(e.target.value)}
-                      className={`w-28 rounded-lg border px-2.5 py-1.5 font-mono text-xs ${inputBg}`}
-                    />
-                  </div>
-                </div>
-                {partners.length === 0 ? (
-                  <p className="text-xs text-slate-400">No partners onboarded yet. Create your first partner above!</p>
-                ) : (
-                  <div className="space-y-3">
-                    {partners.map((p) => (
-                      <div key={p.id || p.code} className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border border-white/10">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-sm">{p.name}</span>
-                            <span className="text-xs text-sky-400 font-mono">({p.code})</span>
-                            {p.isLocked ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                                LOCKED (EXPIRED)
-                              </span>
-                            ) : p.mustChangePassword ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                                TEMP PASS (3D LIMIT)
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                                ACTIVE
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-slate-400 mt-0.5">
-                            {p.role.replace('_', ' ')} • {p.phone || '—'} • {p.email || ''}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="font-mono font-bold text-sm mr-2">
-                            ₹{p.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          </span>
-
-                          <button
-                            disabled={resettingId === p.id}
-                            onClick={async () => {
-                              if (!p.id) return;
-                              setResettingId(p.id);
-                              try {
-                                const res = await fetch('/api/network/reset-password', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ targetUserId: p.id, resetType: 'BOTH' }),
-                                });
-                                const data = await res.json();
-                                if (!res.ok) {
-                                  showToast(data.error || 'Reset failed', 'error');
-                                  return;
-                                }
-                                showToast(data.message || `Password & T-PIN reset for ${p.code}`);
-                                await loadPartners();
-                              } catch {
-                                showToast('Network error resetting credentials', 'error');
-                              } finally {
-                                setResettingId(null);
-                              }
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                              p.isLocked
-                                ? 'bg-rose-500 hover:bg-rose-400 text-white border-rose-400'
-                                : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border-amber-500/30'
-                            }`}
-                          >
-                            {resettingId === p.id
-                              ? 'Resetting...'
-                              : p.isLocked
-                              ? 'Unlock & Reset All'
-                              : 'Reset Pass & T-PIN'}
-                          </button>
-
-                          <button
-                            disabled={resettingId === p.id}
-                            onClick={async () => {
-                              if (!p.id) return;
-                              setResettingId(p.id);
-                              try {
-                                const res = await fetch('/api/network/reset-password', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ targetUserId: p.id, resetType: 'TPIN' }),
-                                });
-                                const data = await res.json();
-                                if (!res.ok) {
-                                  showToast(data.error || 'T-PIN reset failed', 'error');
-                                  return;
-                                }
-                                showToast(data.message || `New T-PIN emailed to ${p.code}`);
-                              } catch {
-                                showToast('Network error resetting T-PIN', 'error');
-                              } finally {
-                                setResettingId(null);
-                              }
-                            }}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold border bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border-purple-500/30 transition"
-                          >
-                            Reset T-PIN
-                          </button>
-
-                          <button
-                            onClick={async () => {
-                              const amt = parseFloat(transferAmt);
-                              if (!p.id || isNaN(amt) || amt <= 0) {
-                                showToast('Enter valid transfer amount', 'error');
-                                return;
-                              }
-                              try {
-                                const res = await fetch('/api/network/transfer', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ targetUserId: p.id, amount: amt }),
-                                });
-                                const data = await res.json();
-                                if (!res.ok) {
-                                  showToast(data.error || 'Transfer failed', 'error');
-                                  return;
-                                }
-                                showToast(`Sent ₹${amt} to ${p.name} (Ref: ${data.refId})`);
-                                await Promise.all([loadPartners(), loadDashboardData()]);
-                              } catch {
-                                showToast('Network error transferring funds', 'error');
-                              }
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-semibold"
-                          >
-                            + Send ₹{transferAmt || 0}
-                          </button>
-                        </div>
+                {/* Partner List with Search, Filters, Export & Management Actions */}
+                <div className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="font-bold text-base">
+                      Downline Network ({filteredPartners.length} of {enrichedPartners.length})
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          value={partnerSearch}
+                          onChange={(e) => setPartnerSearch(e.target.value)}
+                          placeholder="Search ID, name, mobile..."
+                          className={`pl-8 pr-3 py-1.5 rounded-xl border text-xs w-48 ${inputBg}`}
+                        />
                       </div>
-                    ))}
+                      <select
+                        value={partnerRoleFilter}
+                        onChange={(e) => setPartnerRoleFilter(e.target.value)}
+                        className={`rounded-xl border px-2.5 py-1.5 text-xs ${inputBg}`}
+                      >
+                        <option value="ALL">All Roles</option>
+                        <option value="MASTER_DISTRIBUTOR">Master Distributor</option>
+                        <option value="DISTRIBUTOR">Distributor</option>
+                        <option value="RETAILER">Retailer</option>
+                      </select>
+                      <select
+                        value={partnerStatusFilter}
+                        onChange={(e) => setPartnerStatusFilter(e.target.value)}
+                        className={`rounded-xl border px-2.5 py-1.5 text-xs ${inputBg}`}
+                      >
+                        <option value="ALL">All Status</option>
+                        <option value="ACTIVE">Active</option>
+                        <option value="LOCKED">Locked / Blocked</option>
+                        <option value="KYC_PENDING">KYC Pending</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadCsv(
+                            `MJPay-Partners-${new Date().toISOString().slice(0, 10)}.csv`,
+                            filteredPartners.map((p) => ({
+                              Code: p.code,
+                              Name: p.name,
+                              Role: p.role,
+                              Phone: p.phone || '',
+                              Email: p.email || '',
+                              'Main Wallet (INR)': p.mainBal.toFixed(2),
+                              'AEPS Settlement (INR)': p.settleBal.toFixed(2),
+                              'KYC Status': p.kycStatus,
+                              Account: p.isLocked ? 'LOCKED' : 'ACTIVE',
+                            }))
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Export CSV
+                      </button>
+                    </div>
                   </div>
-                )}
+
+                  {filteredPartners.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-6 text-center">No matching partners found.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredPartners.map((p) => (
+                        <div
+                          key={p.id || p.code}
+                          className={`flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-4 rounded-xl border ${
+                            dark ? 'border-white/10 bg-slate-950/40' : 'border-slate-200 bg-slate-50/70'
+                          }`}
+                        >
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-sm">{p.name}</span>
+                              <span className="text-xs text-sky-500 font-mono font-bold">({p.code})</span>
+                              {p.isLocked ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
+                                  LOCKED
+                                </span>
+                              ) : p.mustChangePassword ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                  TEMP PASS
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                                  ACTIVE
+                                </span>
+                              )}
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  p.kycStatus === 'VERIFIED'
+                                    ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30'
+                                    : 'bg-slate-500/15 text-slate-500 dark:text-slate-400 border-slate-500/30'
+                                }`}
+                              >
+                                KYC: {p.kycStatus}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400">
+                              {p.role.replace('_', ' ')} • {p.phone || '—'} • {p.email || ''}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="mr-2 text-right">
+                              <div className="font-mono font-extrabold text-sm">
+                                ₹{p.mainBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </div>
+                              <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
+                                AEPS: ₹{p.settleBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setWalletModal({
+                                  open: true,
+                                  partner: p,
+                                  action: 'CREDIT',
+                                  amount: '1000',
+                                  remark: '',
+                                  saving: false,
+                                })
+                              }
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm"
+                            >
+                              Credit / Debit
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReportTab('ACCOUNT');
+                                setReportFromDate('');
+                                setReportToDate('');
+                                setReportStatusFilter('ALL');
+                                setReportSearchQuery(p.code);
+                                setNav('PASSBOOK');
+                                loadReportData('ACCOUNT', { from: '', to: '', status: 'ALL', q: p.code });
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                                dark
+                                  ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border-sky-500/30'
+                                  : 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-300'
+                              }`}
+                            >
+                              View Ledger
+                            </button>
+
+                            {role === 'SUPER_ADMIN' && p.id && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditPartnerModal({
+                                      open: true,
+                                      id: p.id!,
+                                      code: p.code,
+                                      fullName: p.name,
+                                      phone: p.phone || '',
+                                      email: p.email || '',
+                                      role: p.role,
+                                      saving: false,
+                                    })
+                                  }
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                                    dark
+                                      ? 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border-indigo-500/30'
+                                      : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-300'
+                                  }`}
+                                >
+                                  Edit
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await fetch('/api/network/manage', {
+                                      method: 'PATCH',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ targetUserId: p.id, isLocked: !p.isLocked }),
+                                    });
+                                    const data = await res.json();
+                                    if (!res.ok) {
+                                      showToast(data.error || 'Status update failed', 'error');
+                                      return;
+                                    }
+                                    showToast(`${p.code} ${!p.isLocked ? 'blocked/locked' : 'unblocked/activated'}!`);
+                                    await loadPartners();
+                                  }}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                                    p.isLocked
+                                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500'
+                                      : dark
+                                      ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/30'
+                                      : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
+                                  }`}
+                                >
+                                  {p.isLocked ? 'Unblock' : 'Block'}
+                                </button>
+                              </>
+                            )}
+
+                            <button
+                              disabled={resettingId === p.id}
+                              onClick={async () => {
+                                if (!p.id) return;
+                                setResettingId(p.id);
+                                try {
+                                  const res = await fetch('/api/network/reset-password', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ targetUserId: p.id, resetType: 'BOTH' }),
+                                  });
+                                  const data = await res.json();
+                                  if (!res.ok) {
+                                    showToast(data.error || 'Reset failed', 'error');
+                                    return;
+                                  }
+                                  showToast(data.message || `Password & T-PIN reset for ${p.code}`);
+                                  await loadPartners();
+                                } catch {
+                                  showToast('Network error resetting credentials', 'error');
+                                } finally {
+                                  setResettingId(null);
+                                }
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                                dark
+                                  ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30'
+                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                              }`}
+                            >
+                              {resettingId === p.id ? 'Resetting...' : 'Reset Pass & T-PIN'}
+                            </button>
+
+                            <button
+                              disabled={resettingId === p.id}
+                              onClick={async () => {
+                                if (!p.id) return;
+                                setResettingId(p.id);
+                                try {
+                                  const res = await fetch('/api/network/reset-password', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ targetUserId: p.id, resetType: 'TPIN' }),
+                                  });
+                                  const data = await res.json();
+                                  if (!res.ok) {
+                                    showToast(data.error || 'T-PIN reset failed', 'error');
+                                    return;
+                                  }
+                                  showToast(data.message || `New T-PIN emailed to ${p.code}`);
+                                } catch {
+                                  showToast('Network error resetting T-PIN', 'error');
+                                } finally {
+                                  setResettingId(null);
+                                }
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                                dark
+                                  ? 'bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border-purple-500/30'
+                                  : 'bg-purple-50 hover:bg-purple-100 text-purple-800 border-purple-300'
+                              }`}
+                            >
+                              Reset T-PIN
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {nav === 'ADMIN' && role === 'SUPER_ADMIN' && (
             <div className="space-y-6">
@@ -4269,42 +4665,79 @@ export default function MJPayPortal() {
                 </div>
               </div>
 
-              {/* Compliance & KYC Details Card (DigiSeva Style) */}
+              {/* Compliance & KYC Details Card (Live PostgreSQL) */}
               <div className={`rounded-2xl border p-6 ${cardBg}`}>
                 <h3 className="font-bold text-sm mb-4 flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" /> Compliance & KYC Details
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
                   <div>
-                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Aadhaar</div>
-                    <div className="font-mono font-bold text-sm">{shopProfile.aadhaarMasked}</div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
+                      Shop / Business Name
+                    </div>
+                    <div className="font-bold text-sm">{shopProfile.shopName || '—'}</div>
                   </div>
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">PAN No.</div>
-                    <div className="font-mono font-bold text-sm">{shopProfile.panNumber}</div>
+                    <div className="font-mono font-bold text-sm">{myKyc?.panNumber || 'Not Submitted'}</div>
                   </div>
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">GST No.</div>
-                    <div className="font-mono font-semibold text-sm">{shopProfile.gstNumber}</div>
+                    <div className="font-mono font-semibold text-sm">{shopProfile.gstNumber || '—'}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">E-KYC Status</div>
-                    <div className="font-bold text-sm text-emerald-400">Verified (Active)</div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
+                      E-KYC Status
+                    </div>
+                    <div
+                      className={`font-bold text-sm ${
+                        myKyc?.status === 'VERIFIED' || role === 'SUPER_ADMIN'
+                          ? 'text-emerald-500'
+                          : myKyc?.status === 'REJECTED'
+                          ? 'text-rose-500'
+                          : 'text-amber-500'
+                      }`}
+                    >
+                      {role === 'SUPER_ADMIN' ? 'HQ Admin (Active)' : myKyc?.status || 'PENDING'}
+                    </div>
                   </div>
                   <div className="md:col-span-2">
-                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Parent User</div>
-                    <div className="font-semibold text-sm">{shopProfile.parentUser}</div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
+                      Business Address
+                    </div>
+                    <div className="font-semibold text-sm">
+                      {[shopProfile.address, shopProfile.city, shopProfile.state, shopProfile.zipcode]
+                        .filter(Boolean)
+                        .join(', ') || 'Not Updated'}
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Editable Shop & Business Details (Bizz Solution Style) */}
+              {/* Editable Shop & Business Details (Saved to PostgreSQL) */}
               {editingProfile && (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    setEditingProfile(false);
-                    showToast('Shop & Profile details saved successfully!');
+                    setSavingProfile(true);
+                    try {
+                      const res = await fetch('/api/user/profile', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(shopProfile),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) {
+                        showToast(data.error || 'Failed to save profile', 'error');
+                        return;
+                      }
+                      setEditingProfile(false);
+                      showToast('Shop & Business Profile saved to PostgreSQL!');
+                    } catch {
+                      showToast('Network error saving profile', 'error');
+                    } finally {
+                      setSavingProfile(false);
+                    }
                   }}
                   className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}
                 >
@@ -4314,69 +4747,129 @@ export default function MJPayPortal() {
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                     <div>
                       <label className="text-slate-400 block mb-1">Shop Name</label>
-                      <input value={shopProfile.shopName} onChange={(e) => setShopProfile({ ...shopProfile, shopName: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                      <input
+                        value={shopProfile.shopName}
+                        onChange={(e) => setShopProfile({ ...shopProfile, shopName: e.target.value })}
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
                     </div>
                     <div>
                       <label className="text-slate-400 block mb-1">Contact Person</label>
-                      <input value={shopProfile.contactPerson} onChange={(e) => setShopProfile({ ...shopProfile, contactPerson: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                      <input
+                        value={shopProfile.contactPerson}
+                        onChange={(e) => setShopProfile({ ...shopProfile, contactPerson: e.target.value })}
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
                     </div>
                     <div>
                       <label className="text-slate-400 block mb-1">Date of Birth</label>
-                      <input type="date" value={shopProfile.dob} onChange={(e) => setShopProfile({ ...shopProfile, dob: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                      <input
+                        type="date"
+                        value={shopProfile.dob}
+                        onChange={(e) => setShopProfile({ ...shopProfile, dob: e.target.value })}
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
                     </div>
                     <div className="md:col-span-2">
                       <label className="text-slate-400 block mb-1">Address</label>
-                      <input value={shopProfile.address} onChange={(e) => setShopProfile({ ...shopProfile, address: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                      <input
+                        value={shopProfile.address}
+                        onChange={(e) => setShopProfile({ ...shopProfile, address: e.target.value })}
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
                     </div>
                     <div>
                       <label className="text-slate-400 block mb-1">WhatsApp No.</label>
-                      <input value={shopProfile.whatsapp} onChange={(e) => setShopProfile({ ...shopProfile, whatsapp: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                      <input
+                        maxLength={10}
+                        value={shopProfile.whatsapp}
+                        onChange={(e) =>
+                          setShopProfile({ ...shopProfile, whatsapp: e.target.value.replace(/\D/g, '').slice(0, 10) })
+                        }
+                        className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
+                      />
                     </div>
                     <div>
                       <label className="text-slate-400 block mb-1">State</label>
-                      <input value={shopProfile.state} onChange={(e) => setShopProfile({ ...shopProfile, state: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                      <input
+                        value={shopProfile.state}
+                        onChange={(e) => setShopProfile({ ...shopProfile, state: e.target.value })}
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
                     </div>
                     <div>
                       <label className="text-slate-400 block mb-1">City</label>
-                      <input value={shopProfile.city} onChange={(e) => setShopProfile({ ...shopProfile, city: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                      <input
+                        value={shopProfile.city}
+                        onChange={(e) => setShopProfile({ ...shopProfile, city: e.target.value })}
+                        className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                      />
                     </div>
                     <div>
-                      <label className="text-slate-400 block mb-1">Zipcode</label>
-                      <input value={shopProfile.zipcode} onChange={(e) => setShopProfile({ ...shopProfile, zipcode: e.target.value })} className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`} />
+                      <label className="text-slate-400 block mb-1">Pincode</label>
+                      <input
+                        maxLength={6}
+                        value={shopProfile.zipcode}
+                        onChange={(e) =>
+                          setShopProfile({ ...shopProfile, zipcode: e.target.value.replace(/\D/g, '').slice(0, 6) })
+                        }
+                        className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">GSTIN (Optional)</label>
+                      <input
+                        maxLength={15}
+                        value={shopProfile.gstNumber}
+                        onChange={(e) =>
+                          setShopProfile({ ...shopProfile, gstNumber: e.target.value.toUpperCase() })
+                        }
+                        placeholder="24XXXXX1234X1Z5"
+                        className={`w-full rounded-xl border px-3 py-2 text-sm font-mono uppercase ${inputBg}`}
+                      />
                     </div>
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
-                    <button type="button" onClick={() => setEditingProfile(false)} className="px-4 py-2 rounded-xl border border-white/10 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setEditingProfile(false)}
+                      className="px-4 py-2 rounded-xl border border-white/10 text-xs font-semibold"
+                    >
                       Cancel
                     </button>
-                    <button type="submit" className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
-                      Save Changes
+                    <button
+                      type="submit"
+                      disabled={savingProfile}
+                      className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold disabled:opacity-50"
+                    >
+                      {savingProfile ? 'Saving...' : 'Save Changes'}
                     </button>
                   </div>
                 </form>
               )}
 
-              {/* My Documents Card (DigiSeva Style) */}
+              {/* My Documents Card (Printable Agent Certificate, ID Card, BC Certificate) */}
               <div className={`rounded-2xl border p-6 ${cardBg}`}>
                 <h3 className="font-bold text-sm mb-4 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-sky-400" /> My Documents
+                  <FileText className="w-4 h-4 text-sky-400" /> My Documents (Printable / PDF)
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {[
-                    { label: 'View Certificate', sub: 'Authorized Agent Certificate', icon: Award },
-                    { label: 'View ID Card', sub: 'Digital Partner ID Card', icon: BadgeCheck },
-                    { label: 'View BC Certificate', sub: 'Business Correspondent Cert.', icon: ShieldCheck },
+                    { key: 'AGENT_CERT' as const, label: 'View Certificate', sub: 'Authorized Agent Certificate', icon: Award },
+                    { key: 'ID_CARD' as const, label: 'View ID Card', sub: 'Digital Partner ID Card', icon: BadgeCheck },
+                    { key: 'BC_CERT' as const, label: 'View BC Certificate', sub: 'Business Correspondent Cert.', icon: ShieldCheck },
                   ].map((doc) => {
                     const Icon = doc.icon;
                     return (
                       <button
-                        key={doc.label}
-                        onClick={() => showToast(`Generating printable ${doc.label} for ${activeProfile.code}...`)}
+                        key={doc.key}
+                        type="button"
+                        onClick={() => setDocModal(doc.key)}
                         className={`flex items-center gap-3 p-4 rounded-xl border text-left transition hover:border-sky-400/50 ${
                           dark ? 'bg-slate-950/50 border-white/10 hover:bg-slate-900' : 'bg-slate-50 border-slate-200 hover:bg-white'
                         }`}
                       >
-                        <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
                           <Icon className="w-5 h-5" />
                         </div>
                         <div>
@@ -4868,6 +5361,305 @@ export default function MJPayPortal() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Partner Wallet Credit / Debit (Pullback) Modal */}
+      {walletModal.open && walletModal.partner && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`w-full max-w-md rounded-2xl border p-6 space-y-4 shadow-2xl ${cardBg}`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">Manage Partner Wallet</h3>
+                <p className="text-xs text-slate-400">
+                  {walletModal.partner.name} ({walletModal.partner.code}) • Bal: ₹
+                  {Number(walletModal.partner.mainBal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWalletModal((w) => ({ ...w, open: false }))}
+                className="p-1.5 rounded-lg hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setWalletModal((w) => ({ ...w, action: 'CREDIT' }))}
+                className={`py-2 rounded-xl text-xs font-bold border ${
+                  walletModal.action === 'CREDIT'
+                    ? 'bg-emerald-600 text-white border-emerald-500'
+                    : 'border-white/10 text-slate-400'
+                }`}
+              >
+                + CREDIT (Send Fund)
+              </button>
+              {role === 'SUPER_ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => setWalletModal((w) => ({ ...w, action: 'DEBIT' }))}
+                  className={`py-2 rounded-xl text-xs font-bold border ${
+                    walletModal.action === 'DEBIT'
+                      ? 'bg-rose-600 text-white border-rose-500'
+                      : 'border-white/10 text-slate-400'
+                  }`}
+                >
+                  − DEBIT (Pullback)
+                </button>
+              )}
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setWalletModal((w) => ({ ...w, saving: true }));
+                try {
+                  const res = await fetch('/api/network/manage', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      targetUserId: walletModal.partner.id,
+                      action: walletModal.action,
+                      amount: Number(walletModal.amount),
+                      remark: walletModal.remark,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    showToast(data.error || 'Wallet update failed', 'error');
+                    setWalletModal((w) => ({ ...w, saving: false }));
+                    return;
+                  }
+                  showToast(
+                    `${walletModal.action === 'CREDIT' ? 'Credited' : 'Pulled back'} ₹${walletModal.amount} (${data.refId})!`
+                  );
+                  setWalletModal({ open: false, partner: null, action: 'CREDIT', amount: '1000', remark: '', saving: false });
+                  await Promise.all([loadPartners(), loadPartnerWallets(), loadDashboardData()]);
+                } catch {
+                  showToast('Network error updating wallet', 'error');
+                  setWalletModal((w) => ({ ...w, saving: false }));
+                }
+              }}
+              className="space-y-3.5"
+            >
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Amount (₹) *</label>
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  value={walletModal.amount}
+                  onChange={(e) => setWalletModal((w) => ({ ...w, amount: e.target.value }))}
+                  className={`w-full rounded-xl border px-3 py-2.5 text-sm font-mono ${inputBg}`}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Remark / Reference (Optional)</label>
+                <input
+                  value={walletModal.remark}
+                  onChange={(e) => setWalletModal((w) => ({ ...w, remark: e.target.value }))}
+                  placeholder="e.g., Cash received / Wrong transfer reversal"
+                  className={`w-full rounded-xl border px-3 py-2 text-xs ${inputBg}`}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={walletModal.saving}
+                className={`w-full py-2.5 rounded-xl text-white text-xs font-bold disabled:opacity-50 ${
+                  walletModal.action === 'CREDIT' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'
+                }`}
+              >
+                {walletModal.saving
+                  ? 'Processing...'
+                  : walletModal.action === 'CREDIT'
+                  ? `Confirm Credit ₹${walletModal.amount || 0}`
+                  : `Confirm Debit / Pullback ₹${walletModal.amount || 0}`}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Partner Details & Role Upgrade Modal */}
+      {editPartnerModal.open && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`w-full max-w-md rounded-2xl border p-6 space-y-4 shadow-2xl ${cardBg}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base">Edit Partner ({editPartnerModal.code})</h3>
+              <button
+                type="button"
+                onClick={() => setEditPartnerModal((m) => ({ ...m, open: false }))}
+                className="p-1.5 rounded-lg hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditPartnerModal((m) => ({ ...m, saving: true }));
+                try {
+                  const res = await fetch('/api/network/manage', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      targetUserId: editPartnerModal.id,
+                      fullName: editPartnerModal.fullName,
+                      phone: editPartnerModal.phone,
+                      email: editPartnerModal.email,
+                      role: editPartnerModal.role,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    showToast(data.error || 'Failed to update partner', 'error');
+                    setEditPartnerModal((m) => ({ ...m, saving: false }));
+                    return;
+                  }
+                  showToast(`Partner ${editPartnerModal.code} updated!`);
+                  setEditPartnerModal((m) => ({ ...m, open: false, saving: false }));
+                  await loadPartners();
+                } catch {
+                  showToast('Network error updating partner', 'error');
+                  setEditPartnerModal((m) => ({ ...m, saving: false }));
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Partner / Shop Name *</label>
+                <input
+                  required
+                  value={editPartnerModal.fullName}
+                  onChange={(e) => setEditPartnerModal((m) => ({ ...m, fullName: e.target.value }))}
+                  className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Mobile No. *</label>
+                <input
+                  required
+                  maxLength={10}
+                  value={editPartnerModal.phone}
+                  onChange={(e) =>
+                    setEditPartnerModal((m) => ({ ...m, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))
+                  }
+                  className={`w-full rounded-xl border px-3 py-2 text-sm font-mono ${inputBg}`}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Email *</label>
+                <input
+                  required
+                  type="email"
+                  value={editPartnerModal.email}
+                  onChange={(e) => setEditPartnerModal((m) => ({ ...m, email: e.target.value }))}
+                  className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Partner Role</label>
+                <select
+                  value={editPartnerModal.role}
+                  onChange={(e) => setEditPartnerModal((m) => ({ ...m, role: e.target.value }))}
+                  className={`w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                >
+                  <option value="RETAILER">Retailer</option>
+                  <option value="DISTRIBUTOR">Distributor</option>
+                  <option value="MASTER_DISTRIBUTOR">Master Distributor</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={editPartnerModal.saving}
+                className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {editPartnerModal.saving ? 'Saving...' : 'Save Partner Changes'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Agent Certificate / Partner ID Card / BC Certificate Modal */}
+      {docModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 overflow-hidden shadow-2xl border-4 border-sky-600">
+            <div className="bg-gradient-to-r from-[#0a1d4e] via-[#1d4ed8] to-[#0284c7] p-6 text-white flex items-center justify-between">
+              <div>
+                <div className="text-xl font-black tracking-tight">{brandName}</div>
+                <div className="text-xs text-sky-200">{tagline}</div>
+              </div>
+              <div className="text-right text-xs">
+                <div className="font-bold uppercase tracking-wider">
+                  {docModal === 'AGENT_CERT'
+                    ? 'Certificate of Authorization'
+                    : docModal === 'ID_CARD'
+                    ? 'Official Partner ID Card'
+                    : 'Business Correspondent (BC) Certificate'}
+                </div>
+                <div className="font-mono text-sky-200">ID: {activeProfile.code}</div>
+              </div>
+            </div>
+
+            <div className="p-8 space-y-5 text-center">
+              <div className="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">
+                This is to certify that
+              </div>
+              <div className="text-2xl font-extrabold text-[#0a1d4e]">{activeProfile.name}</div>
+              <p className="text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
+                Operating as <strong>{shopProfile.shopName || activeProfile.name}</strong> ({activeProfile.label}) is an
+                authorized digital partner of <strong>{brandName}</strong> for providing BBPS Bill Payments, Mobile/DTH
+                Recharges, AEPS, DMT, and Travel Booking services.
+              </p>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-left text-xs border-t border-slate-200">
+                <div>
+                  <div className="text-slate-400">Partner Code</div>
+                  <div className="font-mono font-bold">{activeProfile.code}</div>
+                </div>
+                <div>
+                  <div className="text-slate-400">Mobile</div>
+                  <div className="font-mono font-bold">{activeProfile.phone}</div>
+                </div>
+                <div>
+                  <div className="text-slate-400">City / State</div>
+                  <div className="font-bold">
+                    {shopProfile.city || 'Ahmedabad'}, {shopProfile.state || 'Gujarat'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-400">Status</div>
+                  <div className="font-bold text-emerald-600">VERIFIED & ACTIVE</div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-4 border-t border-slate-200 text-xs text-slate-500">
+                <div>Support: {supportPhone} • {supportEmail}</div>
+                <div className="font-bold text-slate-800">Authorized Signatory — {brandName} HQ</div>
+              </div>
+
+              <div className="flex justify-center gap-3 pt-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" /> Print / Save as PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocModal(null)}
+                  className="px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
