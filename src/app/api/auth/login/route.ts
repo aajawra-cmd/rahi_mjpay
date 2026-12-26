@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -5,9 +6,33 @@ import { prisma } from '@/lib/prisma';
 import { sendBrevoOtpEmail } from '@/lib/brevo';
 import { sendTelegramAlert } from '@/lib/alerts';
 
+function isValidSecret(input: string, expected: string): boolean {
+  const a = Buffer.from(input, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export async function POST(req: Request) {
   try {
-    const { identifier, password } = await req.json();
+    const body = await req.json();
+    const identifier = String(body.identifier || '').trim();
+    const password = String(body.password || '');
+    const loginPortal = String(body.loginPortal || 'PARTNER').toUpperCase();
+    const adminSecret =
+      req.headers.get('x-admin-portal-secret') || String(body.adminSecret || '');
+    const expectedAdminSecret = (process.env.ADMIN_LOGIN_SECRET || '').trim();
+
+    if (!identifier || !password) {
+      return NextResponse.json({ error: 'ID/Email and password are required' }, { status: 400 });
+    }
+
+    // Secret HQ Portal gate check
+    if (loginPortal === 'SUPER_ADMIN') {
+      if (!expectedAdminSecret || !isValidSecret(adminSecret, expectedAdminSecret)) {
+        return NextResponse.json({ error: 'Unauthorized access' }, { status: 403 });
+      }
+    }
 
     const user = await prisma.user.findFirst({
       where: {
@@ -16,6 +41,21 @@ export async function POST(req: Request) {
     });
 
     if (!user || !user.isActive) {
+      return NextResponse.json({ error: 'Invalid credentials or inactive account' }, { status: 401 });
+    }
+
+    // Strict Role Isolation: Super Admin ONLY on secret HQ URL, Partners ONLY on /login
+    if (loginPortal === 'SUPER_ADMIN' && user.role !== 'SUPER_ADMIN') {
+      return NextResponse.json(
+        { error: 'Only Super Admin accounts can sign in here' },
+        { status: 403 }
+      );
+    }
+
+    if (loginPortal !== 'SUPER_ADMIN' && user.role === 'SUPER_ADMIN') {
+      await sendTelegramAlert(
+        `🚨 <b>Blocked Super Admin Login on Public /login</b>\nUser: ${user.userCode} (${user.email})\nTime: ${new Date().toLocaleString('en-IN')}`
+      );
       return NextResponse.json({ error: 'Invalid credentials or inactive account' }, { status: 401 });
     }
 
@@ -54,7 +94,7 @@ export async function POST(req: Request) {
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
       await sendTelegramAlert(
-        `⚠️ <b>Failed Login Attempt</b>\nUser: ${user.userCode} (${user.email})\nTime: ${new Date().toLocaleString('en-IN')}`
+        `⚠️ <b>Failed Login Attempt (${loginPortal})</b>\nUser: ${user.userCode} (${user.email})\nTime: ${new Date().toLocaleString('en-IN')}`
       );
       return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
     }
