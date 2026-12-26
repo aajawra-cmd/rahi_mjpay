@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -39,8 +40,6 @@ function createCaptcha(length = 5): string {
   return result;
 }
 
-type ModalType = 'terms' | 'privacy' | 'refund' | 'signup' | null;
-
 export default function PartnerLoginPage() {
   const router = useRouter();
 
@@ -63,10 +62,12 @@ export default function PartnerLoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const [activeModal, setActiveModal] = useState<ModalType>(null);
+  const [showSignupModal, setShowSignupModal] = useState(false);
 
   // New Partner Enquiry Form State
+  const [enquirySubmitting, setEnquirySubmitting] = useState(false);
   const [enquirySent, setEnquirySent] = useState(false);
+  const [enquiryError, setEnquiryError] = useState('');
   const [enquiry, setEnquiry] = useState({
     fullName: '',
     mobile: '',
@@ -85,6 +86,12 @@ export default function PartnerLoginPage() {
   const refreshCaptcha = () => {
     setCaptchaCode(createCaptcha(5));
     setCaptchaInput('');
+  };
+
+  const openSignupModal = () => {
+    setEnquirySent(false);
+    setEnquiryError('');
+    setShowSignupModal(true);
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -171,9 +178,36 @@ export default function PartnerLoginPage() {
     }
   };
 
-  const handleEnquirySubmit = (e: React.FormEvent) => {
+  const handleEnquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setEnquirySent(true);
+    setEnquirySubmitting(true);
+    setEnquiryError('');
+
+    try {
+      const res = await fetch('/api/public/enquiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: enquiry.fullName,
+          email: enquiry.email,
+          phone: enquiry.mobile,
+          businessName: enquiry.shopName,
+          partnerType: enquiry.role,
+          details: `New partner request from /login page. City/State: ${enquiry.city}`,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setEnquiryError(data.error || 'Could not submit application.');
+      } else {
+        setEnquirySent(true);
+      }
+    } catch {
+      setEnquiryError('Network error. Please try again or email support@mjpay.store.');
+    } finally {
+      setEnquirySubmitting(false);
+    }
   };
 
   const serviceTiles = [
@@ -208,7 +242,7 @@ export default function PartnerLoginPage() {
 
         {/* Top Mini Header */}
         <header className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between border-b border-white/10">
-          <div className="flex items-center gap-3">
+          <Link href="/" className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center font-black text-lg tracking-tight shadow-lg shadow-sky-500/30">
               MJ
             </div>
@@ -220,9 +254,12 @@ export default function PartnerLoginPage() {
                 Digital Seva • One Click for Every Pay
               </div>
             </div>
-          </div>
+          </Link>
 
           <div className="hidden md:flex items-center gap-6 text-xs font-semibold text-sky-100/90">
+            <Link href="/" className="hover:text-white transition">
+              Home
+            </Link>
             <a href="#services-footer" className="hover:text-white transition">
               Services
             </a>
@@ -234,10 +271,7 @@ export default function PartnerLoginPage() {
             </a>
             <button
               type="button"
-              onClick={() => {
-                setEnquirySent(false);
-                setActiveModal('signup');
-              }}
+              onClick={openSignupModal}
               className="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white transition"
             >
               Become a Partner
@@ -266,7 +300,7 @@ export default function PartnerLoginPage() {
               </p>
             </div>
 
-            {/* Service Ecosystem Cards (KliqPay / DigiSeva Inspired) */}
+            {/* Service Ecosystem Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-2xl">
               {serviceTiles.map((item) => {
                 const Icon = item.icon;
@@ -289,7 +323,7 @@ export default function PartnerLoginPage() {
               })}
             </div>
 
-            {/* Bottom Glass Trust Bar (DigiSeva Style) */}
+            {/* Bottom Glass Trust Bar */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl pt-2">
               <div className="rounded-xl bg-slate-950/35 border border-white/15 px-3.5 py-2.5 flex items-center gap-2.5 backdrop-blur">
                 <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
@@ -315,7 +349,7 @@ export default function PartnerLoginPage() {
             </div>
           </div>
 
-          {/* RIGHT FLOATING WHITE LOGIN CARD (DigiSeva Style) */}
+          {/* RIGHT FLOATING WHITE LOGIN CARD */}
           <div className="lg:col-span-5 flex justify-center lg:justify-end">
             <div className="w-full max-w-md rounded-3xl bg-white text-slate-800 shadow-2xl shadow-slate-950/50 border border-white/60 overflow-hidden">
               <div className="p-6 sm:p-8">
@@ -401,7 +435,7 @@ export default function PartnerLoginPage() {
                         </div>
                       </div>
 
-                      {/* Captcha Box (DigiSeva Style) */}
+                      {/* Captcha Box */}
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1.5">
                           Captcha Code
@@ -513,10 +547,7 @@ export default function PartnerLoginPage() {
                   New Partner?{' '}
                   <button
                     type="button"
-                    onClick={() => {
-                      setEnquirySent(false);
-                      setActiveModal('signup');
-                    }}
+                    onClick={openSignupModal}
                     className="font-bold text-blue-600 hover:text-blue-800 hover:underline"
                   >
                     Apply for Retailer / Distributor ID
@@ -531,7 +562,7 @@ export default function PartnerLoginPage() {
         </div>
       </section>
 
-      {/* FULL CORPORATE & LEGAL FOOTER (DigiSeva Style 4-Column Cards) */}
+      {/* FULL CORPORATE & LEGAL FOOTER */}
       <footer
         id="company-footer"
         className="bg-gradient-to-b from-[#162d6b] to-[#0c1d4a] border-t border-white/10 text-sky-100"
@@ -544,16 +575,13 @@ export default function PartnerLoginPage() {
                 <Building2 className="w-4 h-4 text-sky-300" /> Our Company
               </h3>
               <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-3 text-xs">
-                <a href="#" className="block hover:text-white transition">
-                  <div className="font-bold text-white">MJ Pay Partner Portal</div>
+                <Link href="/" className="block hover:text-white transition">
+                  <div className="font-bold text-white">MJ Pay Corporate Home</div>
                   <div className="text-sky-200/75 text-[11px]">B2B Fintech &amp; Utility Network</div>
-                </a>
+                </Link>
                 <button
                   type="button"
-                  onClick={() => {
-                    setEnquirySent(false);
-                    setActiveModal('signup');
-                  }}
+                  onClick={openSignupModal}
                   className="block text-left w-full hover:text-white transition"
                 >
                   <div className="font-bold text-white">Become a Retailer / Distributor</div>
@@ -587,36 +615,28 @@ export default function PartnerLoginPage() {
               </div>
             </div>
 
-            {/* Column 3: Legal */}
+            {/* Column 3: Legal (Direct Full-Page Links) */}
             <div>
               <h3 className="text-sm font-extrabold text-white flex items-center gap-2 mb-3">
                 <FileText className="w-4 h-4 text-sky-300" /> Legal &amp; Policies
               </h3>
               <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-3 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setActiveModal('terms')}
-                  className="block text-left w-full hover:text-sky-300 transition"
-                >
+                <Link href="/terms" className="block w-full hover:text-sky-300 transition">
                   <div className="font-bold text-white">Terms &amp; Conditions</div>
                   <div className="text-sky-200/75 text-[11px]">Read our partner terms of service</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveModal('privacy')}
-                  className="block text-left w-full hover:text-sky-300 transition"
-                >
+                </Link>
+                <Link href="/privacy" className="block w-full hover:text-sky-300 transition">
                   <div className="font-bold text-white">Privacy Policy</div>
                   <div className="text-sky-200/75 text-[11px]">How we protect KYC &amp; transaction data</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveModal('refund')}
-                  className="block text-left w-full hover:text-sky-300 transition"
-                >
+                </Link>
+                <Link href="/refund-policy" className="block w-full hover:text-sky-300 transition">
                   <div className="font-bold text-white">Refund &amp; Cancellation Policy</div>
                   <div className="text-sky-200/75 text-[11px]">Auto-refund &amp; failed txn settlement rules</div>
-                </button>
+                </Link>
+                <Link href="/grievance" className="block w-full hover:text-sky-300 transition">
+                  <div className="font-bold text-white">Grievance Redressal Policy</div>
+                  <div className="text-sky-200/75 text-[11px]">Escalation matrix &amp; support SLA</div>
+                </Link>
               </div>
             </div>
 
@@ -662,26 +682,21 @@ export default function PartnerLoginPage() {
         </div>
       </footer>
 
-      {/* MODALS: LEGAL POLICIES & NEW PARTNER ENQUIRY */}
-      {activeModal && (
+      {/* NEW PARTNER ENQUIRY MODAL */}
+      {showSignupModal && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setActiveModal(null)}
+          onClick={() => setShowSignupModal(false)}
         >
           <div
             className="w-full max-w-lg rounded-2xl bg-white text-slate-800 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-[#0c2d73] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="text-sm font-extrabold">
-                {activeModal === 'terms' && 'Terms & Conditions — MJ Pay'}
-                {activeModal === 'privacy' && 'Privacy Policy — MJ Pay'}
-                {activeModal === 'refund' && 'Refund & Cancellation Policy'}
-                {activeModal === 'signup' && 'Become an MJ Pay Partner'}
-              </h3>
+              <h3 className="text-sm font-extrabold">Become an MJ Pay Partner</h3>
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
+                onClick={() => setShowSignupModal(false)}
                 className="p-1 rounded-lg hover:bg-white/15"
               >
                 <X className="w-4 h-4" />
@@ -689,123 +704,89 @@ export default function PartnerLoginPage() {
             </div>
 
             <div className="p-5 max-h-[70vh] overflow-y-auto text-xs text-slate-600 space-y-3 leading-relaxed">
-              {activeModal === 'terms' && (
-                <>
-                  <p>
-                    MJ Pay is a B2B digital utility, travel, and fintech platform operated by{' '}
-                    <strong>M J DIGITAL</strong> (Ahmedabad, Gujarat). Only verified KYC-approved
-                    Retailers, Distributors, and Master Distributors may transact on this portal.
-                  </p>
-                  <p>
-                    Partners are responsible for safeguarding their Login Password, Email OTP, and
-                    Transaction T-PIN. Misuse of AEPS, DMT, or travel booking APIs will lead to
-                    immediate account suspension.
-                  </p>
-                </>
-              )}
-
-              {activeModal === 'privacy' && (
-                <>
-                  <p>
-                    We collect partner identity, business KYC, and transaction logs solely to
-                    deliver banking, bill payment, recharge, and travel services in compliance with
-                    applicable RBI, NPCI, and Indian IT regulations.
-                  </p>
-                  <p>
-                    All sessions are protected via HTTPS encryption and 2-step email OTP. We never
-                    sell or share partner data with unauthorized third parties.
-                  </p>
-                </>
-              )}
-
-              {activeModal === 'refund' && (
-                <>
-                  <p>
-                    <strong>Failed Transactions:</strong> If a recharge, BBPS bill payment, or DMT
-                    transfer fails at the operator/provider end, the debited amount is automatically
-                    credited back to the partner&apos;s MJ Pay main wallet.
-                  </p>
-                  <p>
-                    <strong>Pending / Disputed Transactions:</strong> Transactions marked Pending
-                    are reconciled via provider webhook or T+1 settlement cycle. For manual
-                    assistance, write to <strong>support@mjpay.store</strong> with your Order ID.
-                  </p>
-                </>
-              )}
-
-              {activeModal === 'signup' &&
-                (enquirySent ? (
-                  <div className="py-6 text-center space-y-2">
-                    <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-                    <div className="text-sm font-extrabold text-slate-900">
-                      Partner Request Received!
-                    </div>
-                    <p className="text-xs text-slate-600">
-                      Thank you, <strong>{enquiry.fullName}</strong>. Our onboarding team will
-                      contact you on <strong>{enquiry.mobile}</strong> shortly for KYC activation.
-                    </p>
+              {enquirySent ? (
+                <div className="py-6 text-center space-y-2">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+                  <div className="text-sm font-extrabold text-slate-900">
+                    Partner Request Received!
                   </div>
-                ) : (
-                  <form onSubmit={handleEnquirySubmit} className="space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <input
-                        required
-                        placeholder="Full Name *"
-                        value={enquiry.fullName}
-                        onChange={(e) => setEnquiry({ ...enquiry, fullName: e.target.value })}
-                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
-                      <input
-                        required
-                        placeholder="Mobile Number *"
-                        value={enquiry.mobile}
-                        onChange={(e) => setEnquiry({ ...enquiry, mobile: e.target.value })}
-                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
+                  <p className="text-xs text-slate-600">
+                    Thank you, <strong>{enquiry.fullName}</strong>. Our onboarding team will
+                    contact you on <strong>{enquiry.mobile}</strong> shortly for KYC activation.
+                  </p>
+                </div>
+              ) : (
+                <form onSubmit={handleEnquirySubmit} className="space-y-3">
+                  {enquiryError && (
+                    <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+                      {enquiryError}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <input
-                        required
-                        type="email"
-                        placeholder="Email Address *"
-                        value={enquiry.email}
-                        onChange={(e) => setEnquiry({ ...enquiry, email: e.target.value })}
-                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
-                      <select
-                        value={enquiry.role}
-                        onChange={(e) => setEnquiry({ ...enquiry, role: e.target.value })}
-                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                      >
-                        <option value="RETAILER">Retailer ID</option>
-                        <option value="DISTRIBUTOR">Distributor ID</option>
-                        <option value="MASTER_DISTRIBUTOR">Master Distributor ID</option>
-                      </select>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <input
-                        required
-                        placeholder="Shop / Business Name *"
-                        value={enquiry.shopName}
-                        onChange={(e) => setEnquiry({ ...enquiry, shopName: e.target.value })}
-                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
-                      <input
-                        required
-                        placeholder="City & State *"
-                        value={enquiry.city}
-                        onChange={(e) => setEnquiry({ ...enquiry, city: e.target.value })}
-                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition"
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      required
+                      placeholder="Full Name *"
+                      value={enquiry.fullName}
+                      onChange={(e) => setEnquiry({ ...enquiry, fullName: e.target.value })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                    <input
+                      required
+                      placeholder="10-Digit Mobile Number *"
+                      value={enquiry.mobile}
+                      onChange={(e) =>
+                        setEnquiry({
+                          ...enquiry,
+                          mobile: e.target.value.replace(/\D/g, '').slice(0, 10),
+                        })
+                      }
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      required
+                      type="email"
+                      placeholder="Email Address *"
+                      value={enquiry.email}
+                      onChange={(e) => setEnquiry({ ...enquiry, email: e.target.value })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                    <select
+                      value={enquiry.role}
+                      onChange={(e) => setEnquiry({ ...enquiry, role: e.target.value })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                     >
-                      Submit Partner Application
-                    </button>
-                  </form>
-                ))}
+                      <option value="RETAILER">Retailer ID</option>
+                      <option value="DISTRIBUTOR">Distributor ID</option>
+                      <option value="MASTER_DISTRIBUTOR">Master Distributor ID</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      required
+                      placeholder="Shop / Business Name *"
+                      value={enquiry.shopName}
+                      onChange={(e) => setEnquiry({ ...enquiry, shopName: e.target.value })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                    <input
+                      required
+                      placeholder="City & State *"
+                      value={enquiry.city}
+                      onChange={(e) => setEnquiry({ ...enquiry, city: e.target.value })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={enquirySubmitting}
+                    className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs disabled:opacity-60 transition"
+                  >
+                    {enquirySubmitting ? 'Submitting...' : 'Submit Partner Application'}
+                  </button>
+                </form>
+              )}
             </div>
           </div>
         </div>
