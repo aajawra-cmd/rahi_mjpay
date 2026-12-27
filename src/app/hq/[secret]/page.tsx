@@ -21,17 +21,19 @@ function isValidSecret(input: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-export default function SecretAdminLoginPage({
+export default async function SecretAdminLoginPage({
   params,
 }: {
-  params: { secret: string };
+  params: Promise<{ secret: string }>;
 }) {
-  const expectedSecret = (process.env.ADMIN_LOGIN_SECRET || '').trim();
+  const { secret } = await params;
+  const expectedSecret = (process.env.ADMIN_LOGIN_SECRET || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
 
-  // Fail closed: agar env var set nahi hai ya slug match nahi karta toh seedha 404
-  if (!expectedSecret || !isValidSecret(params.secret || '', expectedSecret)) {
+  if (!expectedSecret || !isValidSecret((secret || '').trim(), expectedSecret)) {
     notFound();
   }
 
-  return <AdminSecretLogin adminSecret={params.secret} />;
+  return <AdminSecretLogin adminSecret={secret} />;
 }
