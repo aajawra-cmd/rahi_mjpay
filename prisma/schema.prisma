@@ -305,3 +305,20 @@ model PartnerProfile {
   gstNumber     String   @default("")
   updatedAt     DateTime @updatedAt
 }
+
+model SupportContact {
+  id           String   @id @default(cuid())
+  name         String
+  department   String   @default("General Support")
+  phone        String
+  whatsapp     String?
+  email        String?
+  workingHours String   @default("Mon–Sat, 9:30 AM – 7:30 PM IST")
+  showOnPublic Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
