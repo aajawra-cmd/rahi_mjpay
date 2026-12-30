@@ -3,8 +3,7 @@ import { cookies } from 'next/headers';
 import jwt from 'jsonwebtoken';
 import { prisma } from '@/lib/prisma';
 
-// Apna exact auth cookie name yahan match kar lein (jaise 'token' ya 'mjpay_token')
-const AUTH_COOKIE_NAME = 'token';
+const AUTH_COOKIE_NAME = 'mjpay_session';
 
 export async function POST() {
   try {
@@ -13,11 +12,15 @@ export async function POST() {
 
     if (token) {
       try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET!) as {
+        const decoded = jwt.verify(
+          token,
+          process.env.JWT_SECRET || 'fallback_secret_change_me'
+        ) as {
           userId?: string;
           sid?: string;
         };
 
+        // Sirf tabhi DB se session clear karega jab current device hi active ho
         if (decoded?.userId && decoded?.sid) {
           await prisma.user.updateMany({
             where: {
@@ -30,7 +33,7 @@ export async function POST() {
           });
         }
       } catch {
-        // Expired/invalid token — cookie clear kar denge
+        // Expired/invalid token — niche cookie clear ho jayegi
       }
     }
 
