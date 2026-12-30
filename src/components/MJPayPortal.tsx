@@ -1,5 +1,7 @@
 "use client";
-
+import AdminSupportContactsManager from '@/components/AdminSupportContactsManager';
+import PartnerSupportContacts from '@/components/PartnerSupportContacts';
+import SessionGuard from '@/components/SessionGuard';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Home, Smartphone, Tv, Zap, Car, CreditCard, Fingerprint, Send, Plane,
@@ -1454,6 +1456,7 @@ export default function MJPayPortal() {
 
   return (
     <div className={`h-screen overflow-hidden flex transition-colors ${dark ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'}`}>
+      <SessionGuard />
       {/* DigiSeva-inspired Deep Navy Sidebar */}
       <aside
         className={`shrink-0 flex flex-col justify-between overflow-hidden transition-all duration-300 ${
@@ -4148,6 +4151,10 @@ export default function MJPayPortal() {
                 </div>
               </form>
 
+              <div className="mt-6">
+                <AdminSupportContactsManager />
+              </div>
+
               {/* Live Notice Board Manager */}
               <div className={`rounded-2xl border p-6 space-y-5 ${cardBg}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4438,6 +4445,10 @@ export default function MJPayPortal() {
               </div>
             </div>
           )}
+
+          <div className="lg:col-span-5">
+            <PartnerSupportContacts scope="partner" />
+          </div>
 
           {nav === 'HELPDESK' && (
             <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
