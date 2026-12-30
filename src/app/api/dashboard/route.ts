@@ -1,11 +1,11 @@
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSessionUser } from '@/lib/session';
+import { getVerifiedSessionUser } from '@/lib/session';
 
 export async function GET() {
   try {
-    const session = getSessionUser();
+    const session = await getVerifiedSessionUser();
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

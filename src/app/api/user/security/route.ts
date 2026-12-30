@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { getSessionUser } from '@/lib/session';
+import { getVerifiedSessionUser } from '@/lib/session';
 
 export async function PATCH(req: Request) {
   try {
-    const session = getSessionUser();
+    const session = await getVerifiedSessionUser();
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

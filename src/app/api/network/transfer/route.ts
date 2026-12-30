@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { getSessionUser } from '@/lib/session';
+import { getVerifiedSessionUser } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
-    const session = getSessionUser();
+    const session = await getVerifiedSessionUser();
     if (!session || session.role === 'RETAILER') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }

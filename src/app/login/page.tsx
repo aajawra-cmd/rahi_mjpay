@@ -77,10 +77,17 @@ export default function PartnerLoginPage() {
     role: 'RETAILER',
   });
 
+  const [sessionReplaced, setSessionReplaced] = useState(false);
+
   useEffect(() => {
     setCaptchaCode(createCaptcha(5));
     const savedId = localStorage.getItem('mjpay_saved_partner_id');
     if (savedId) setIdentifier(savedId);
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('reason') === 'session_replaced') {
+      setSessionReplaced(true);
+    }
   }, []);
 
   const refreshCaptcha = () => {
@@ -384,6 +391,12 @@ export default function PartnerLoginPage() {
                   <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
                     <span>{info}</span>
+                  </div>
+                )}
+
+                {sessionReplaced && (
+                  <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
+                    Security Alert: Your previous session was logged out because this ID was signed in on another device.
                   </div>
                 )}
 

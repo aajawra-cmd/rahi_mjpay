@@ -1,5 +1,6 @@
 'use client';
 
+import PartnerSupportContacts from '@/components/PartnerSupportContacts';
 import { useState } from 'react';
 import Link from 'next/link';
 import {
@@ -661,6 +662,10 @@ export default function PublicLandingPage() {
           </div>
         </div>
       </section>
+
+      <div className="max-w-6xl mx-auto px-4 py-10">
+        <PartnerSupportContacts scope="public" />
+      </div>
 
       {/* BRIGHT SKY-BLUE CORPORATE FOOTER BAR (BizzSolution Style) */}
       <footer className="bg-[#2fa4ff] text-white">

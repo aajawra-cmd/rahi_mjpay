@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/session';
+import { getVerifiedSessionUser } from '@/lib/session';
 import { verifyPaysprintOutboundIp, isPaysprintLive } from '@/lib/providers/paysprint';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const session = getSessionUser();
+  const session = await getVerifiedSessionUser();
   if (!session || session.role !== 'SUPER_ADMIN') {
     return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
   }

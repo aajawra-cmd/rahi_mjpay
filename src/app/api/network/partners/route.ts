@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { getSessionUser } from '@/lib/session';
+import { getVerifiedSessionUser } from '@/lib/session';
 import {
   generateTempPassword,
   generateTempTpin,
@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 // GET: Fetch downline partners with Lock / Expiry status
 export async function GET() {
   try {
-    const session = getSessionUser();
+    const session = await getVerifiedSessionUser();
     if (!session || session.role === 'RETAILER') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
@@ -68,7 +68,7 @@ export async function GET() {
 // POST: Onboard partner with Auto-Generated Unique Password & 3-Day Limit
 export async function POST(req: Request) {
   try {
-    const session = getSessionUser();
+    const session = await getVerifiedSessionUser();
     if (!session || session.role === 'RETAILER') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
